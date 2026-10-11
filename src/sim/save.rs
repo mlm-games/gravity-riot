@@ -1,13 +1,12 @@
-
 use bevy_ecs::prelude::Resource;
 use game_utils::save::SaveManager;
 use game_utils::save_store::SaveStore;
 use game_utils::storage::FsStorage;
 use serde::{Deserialize, Serialize};
 
-const APP: &str = "web_game.json";
+const APP: &str = "gravity_riot.json";
 
-pub const CLOUD_KEY: &str = "web_game_save";
+pub const CLOUD_KEY: &str = "gravity_riot_save";
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct SaveData {

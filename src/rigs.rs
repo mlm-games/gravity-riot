@@ -1,30 +1,36 @@
-
 use bevy_ecs::prelude::*;
 use glam::Vec2;
 use repame_actors::{PlayerHostRef, actors_view, host_from_str};
 use repose_core::RenderContext;
-use repose_core::{Alignment, prelude::{Dp, Modifier, View}};
-use repose_ui::{Box as RBox, ViewExt as _, ZStack};
+use repose_core::{
+    Alignment,
+    prelude::{Color, Dp, Modifier, View},
+};
+use repose_ui::{Box as RBox, Spacer, ViewExt as _, ZStack};
 
 use crate::sim::state::{
-    BURST_LIFE, ORB_COUNT, ORB_R, ORB_SPAWN_LIFE, Orb, PLAYER_R, PlayerBody, Pops, RunState,
+    BURST_LIFE, CORE_R, CORE_SPAWN_LIFE, Core, ENEMY_R, PLAYER_R, PlayerBody, Pops, RunState,
 };
-use crate::ui::palette::rect;
+use crate::ui::palette::{CREAM, INK, rect};
 
 const BACKDROP: &str = include_str!("../assets/rigs/backdrop.ren");
 const BLOB: &str = include_str!("../assets/rigs/blob.ren");
 const BLOB_PUPILS: &str = include_str!("../assets/rigs/blob_pupils.ren");
+const GRUNT: &str = include_str!("../assets/rigs/grunt.ren");
 
 const PUPIL_LOOK: f32 = 2.6;
 const COIN: &str = include_str!("../assets/rigs/coin.ren");
 const BURST: &str = include_str!("../assets/rigs/burst.ren");
 
 const BURST_SLOTS: usize = 12;
+const MAX_CORES: usize = 64;
+const MAX_ENEMIES: usize = crate::sim::state::ENEMY_COUNT;
 
 pub struct Rigs {
     backdrop: PlayerHostRef,
     player: PlayerHostRef,
     player_pupils: PlayerHostRef,
+    grunts: Vec<PlayerHostRef>,
     coins: Vec<PlayerHostRef>,
     bursts: Vec<PlayerHostRef>,
 }
@@ -45,7 +51,8 @@ impl Rigs {
             backdrop: rig("backdrop", BACKDROP),
             player: rig("blob", BLOB),
             player_pupils: rig("blob_pupils", BLOB_PUPILS),
-            coins: (0..ORB_COUNT).map(|_| rig("coin", COIN)).collect(),
+            grunts: (0..MAX_ENEMIES).map(|_| rig("grunt", GRUNT)).collect(),
+            coins: (0..MAX_CORES).map(|_| rig("coin", COIN)).collect(),
             bursts: (0..BURST_SLOTS).map(|_| rig("burst", BURST)).collect(),
         }
     }
@@ -55,14 +62,11 @@ impl Rigs {
             return;
         }
         let dt = f64::from(steps) / 60.0;
-        for host in [
-            &self.backdrop,
-            &self.player,
-            &self.player_pupils,
-        ]
-        .into_iter()
-        .chain(&self.coins)
-        .chain(&self.bursts)
+        for host in [&self.backdrop, &self.player, &self.player_pupils]
+            .into_iter()
+            .chain(&self.grunts)
+            .chain(&self.coins)
+            .chain(&self.bursts)
         {
             host.borrow_mut().tick_playback_fixed(dt);
         }
@@ -73,29 +77,51 @@ impl Rigs {
         let backdrop = RBox(cover_box(vp)).child(actors_view(self.backdrop.clone(), ctx.clone()));
         let mut layers = vec![backdrop];
         if world.resource::<RunState>().playing() {
-            let clock = world.resource::<RunState>().run_time_left;
-            let mut orbs = world.query::<&Orb>();
-            for (orb, host) in orbs.iter(world).zip(&self.coins) {
-                let bob = (clock * 3.0 + orb.bob).sin() * 0.5 + 0.5;
-                let r = ORB_R * (1.0 + 0.10 * bob) * entrance(orb.age);
-                layers.push(actor(host, orb.pos, r * 2.0, 1.0, vp, s, ctx));
+            for (index, core) in cores(world).into_iter().enumerate() {
+                let host = &self.coins[index % self.coins.len()];
+                let bob = (core.age * 6.0).sin() * 0.5 + 0.5;
+                let r = CORE_R * (1.0 + 0.10 * bob) * entrance(core.age);
+                layers.push(actor(host, core.pos, r * 2.0, 1.0, vp, s, ctx));
+            }
+            for (index, (pos, hurt)) in enemies(world).into_iter().enumerate() {
+                let host = &self.grunts[index % self.grunts.len()];
+                let size = ENEMY_R * 2.4;
+                if hurt {
+                    layers.push(disc(vp, s, pos, size, CREAM));
+                }
+                layers.push(actor(
+                    host,
+                    pos,
+                    size,
+                    if hurt { 0.5 } else { 1.0 },
+                    vp,
+                    s,
+                    ctx,
+                ));
             }
         }
         for (index, (pos, t)) in world.resource::<Pops>().bursts.iter().enumerate() {
             let frac = 1.0 - (t / BURST_LIFE).clamp(0.0, 1.0);
-            let r = ORB_R * (RING_START + frac * RING_GROWTH);
+            let r = CORE_R * (RING_START + frac * RING_GROWTH);
             let host = &self.bursts[index % BURST_SLOTS];
             layers.push(actor(host, *pos, r * 2.0, burst_alpha(frac), vp, s, ctx));
         }
-        if let Some((pos, look)) = player_body(world) {
-            let squash = 1.0 + 0.05 * (world.resource::<RunState>().run_time_left * 6.0).sin();
-            let size = PLAYER_R * squash * 2.0;
-            layers.push(actor(&self.player, pos, size, 1.0, vp, s, ctx));
-            let eyes = pos + look * PUPIL_LOOK;
-            layers.push(actor(&self.player_pupils, eyes, size, 1.0, vp, s, ctx));
+        if let Some((pos, look, hurt)) = player_body(world) {
+            let size = PLAYER_R * 2.0;
+            if hurt {
+                layers.push(actor(&self.player, pos, size, 0.35, vp, s, ctx));
+            } else {
+                layers.push(actor(&self.player, pos, size, 1.0, vp, s, ctx));
+                let eyes = pos + look * PUPIL_LOOK;
+                layers.push(actor(&self.player_pupils, eyes, size, 1.0, vp, s, ctx));
+            }
         }
-        ZStack(Modifier::new().fill_max_size().content_alignment(Alignment::Center))
-            .child(layers)
+        ZStack(
+            Modifier::new()
+                .fill_max_size()
+                .content_alignment(Alignment::Center),
+        )
+        .child(layers)
     }
 }
 
@@ -140,7 +166,7 @@ fn cover_box(vp: [f32; 2]) -> Modifier {
 }
 
 fn entrance(age: f32) -> f32 {
-    let t = (age / ORB_SPAWN_LIFE).clamp(0.0, 1.0);
+    let t = (age / CORE_SPAWN_LIFE).clamp(0.0, 1.0);
     const C1: f32 = 1.70158;
     const C3: f32 = C1 + 1.0;
     let u = t - 1.0;
@@ -159,9 +185,58 @@ fn burst_alpha(frac: f32) -> f32 {
     (1.0 - u * u).clamp(0.0, 1.0)
 }
 
-fn player_body(world: &mut World) -> Option<(Vec2, Vec2)> {
+fn enemies(world: &mut World) -> Vec<(Vec2, bool)> {
+    let hurt = world.resource::<RunState>().invuln > 0.0;
+    world
+        .query::<&crate::sim::state::EnemyBody>()
+        .iter(world)
+        .map(|e| (e.pos, hurt))
+        .collect()
+}
+
+fn cores(world: &mut World) -> Vec<Core> {
+    world.query::<&Core>().iter(world).copied().collect()
+}
+
+/// A disc with the house ink outline: the outline is its own slightly larger
+/// circle behind the fill, so the round edge survives any size.
+fn disc(vp: [f32; 2], s: f32, at: Vec2, size: f32, colour: Color) -> View {
+    let half = size * 0.5;
+    ZStack(Modifier::new().fill_max_size()).child(vec![
+        RBox(
+            rect(
+                vp,
+                s,
+                [0.0; 4],
+                [
+                    at.x - half - 3.0,
+                    at.y - half - 3.0,
+                    at.x + half + 3.0,
+                    at.y + half + 3.0,
+                ],
+            )
+            .background(INK)
+            .clip_rounded(Dp((half + 3.0) * s))
+            .hit_passthrough(),
+        )
+        .child(Spacer()),
+        RBox(
+            rect(
+                vp,
+                s,
+                [0.0; 4],
+                [at.x - half, at.y - half, at.x + half, at.y + half],
+            )
+            .background(colour)
+            .clip_rounded(Dp(half * s))
+            .hit_passthrough(),
+        )
+        .child(Spacer()),
+    ])
+}
+
+fn player_body(world: &mut World) -> Option<(Vec2, Vec2, bool)> {
+    let hurt = world.resource::<RunState>().invuln > 0.0;
     let mut q = world.query::<&PlayerBody>();
-    q.iter(world)
-        .next()
-        .map(|b| (b.pos, b.look))
+    q.iter(world).next().map(|b| (b.pos, b.look, hurt))
 }

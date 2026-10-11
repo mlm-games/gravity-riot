@@ -1,4 +1,3 @@
-
 mod audio;
 mod platform;
 
@@ -35,9 +34,9 @@ use self::platform::PlatformHost;
 
 const FREDOKA_BOLD: &[u8] = include_bytes!("../../assets/fonts/Fredoka-Bold.ttf");
 
-const SHORTCUT_PAUSE: &str = "web-game.pause";
-const SHORTCUT_RESTART: &str = "web-game.restart";
-const SHORTCUT_CONFIRM: &str = "web-game.confirm";
+const SHORTCUT_PAUSE: &str = "gravity-riot.pause";
+const SHORTCUT_RESTART: &str = "gravity-riot.restart";
+const SHORTCUT_CONFIRM: &str = "gravity-riot.confirm";
 
 fn ensure_fonts() {
     static ONCE: std::sync::OnceLock<()> = std::sync::OnceLock::new();
@@ -82,12 +81,17 @@ impl App {
             ..RunState::default()
         });
         sim.world.insert_resource(state::InputState::default());
+        sim.world.insert_resource(state::FlipLatch::default());
+        sim.world.insert_resource(state::PendingFlip::default());
         sim.world.insert_resource(Intents::default());
         sim.world.insert_resource(state::Pops::default());
         sim.world.insert_resource(state::SfxQueue::default());
         sim.world.insert_resource(sim_platform::Platform::default());
         sim.world.insert_resource(Transition::default());
-        sim.world.insert_resource(state::Field::new(state::WORLD[0], state::WORLD[1]));
+        sim.world
+            .insert_resource(state::Field::new(state::WORLD[0], state::WORLD[1]));
+        sim.world
+            .insert_resource(crate::sim::gravity::Gravity::default());
         spawn_world(&mut sim.world);
         let touch = TouchHandle::default();
         Self {
@@ -136,7 +140,7 @@ impl App {
         let steps = self.advance(dt);
         self.rigs.tick(steps);
         self.sync_audio(dt);
-        sync_shared_ui(&self.sim.world, &mut self.ui);
+        sync_shared_ui(&mut self.sim.world, &mut self.ui);
         self.compose(ctx)
     }
 
@@ -167,7 +171,27 @@ impl App {
         if !playing {
             self.ui.touch.borrow_mut().release();
         }
-        self.sim.world.resource_mut::<state::InputState>().dir = dir;
+        let jump = self.key(PhysicalKey::Space);
+        let rotate_cw = self.key(PhysicalKey::KeyE) || self.key(PhysicalKey::KeyX);
+        let rotate_ccw = self.key(PhysicalKey::KeyQ) || self.key(PhysicalKey::KeyZ);
+        let digits = [
+            PhysicalKey::Digit1,
+            PhysicalKey::Digit2,
+            PhysicalKey::Digit3,
+            PhysicalKey::Digit4,
+        ];
+        let set_gravity = digits
+            .iter()
+            .position(|key| self.key(*key))
+            .map(|index| state::GravityDir::ALL[index]);
+        {
+            let mut input = self.sim.world.resource_mut::<state::InputState>();
+            input.dir = dir;
+            input.jump = jump;
+            input.rotate_cw = rotate_cw;
+            input.rotate_ccw = rotate_ccw;
+            input.set_gravity = set_gravity;
+        }
     }
 
     fn key(&self, key: PhysicalKey) -> bool {
@@ -175,6 +199,20 @@ impl App {
     }
 
     fn apply_action(&mut self, action: UiAction) {
+        if let UiAction::FlipCw | UiAction::FlipCcw = action {
+            let mut pending = self.sim.world.resource_mut::<state::PendingFlip>();
+            match action {
+                UiAction::FlipCw => {
+                    pending.cw = true;
+                    pending.ccw = false;
+                }
+                _ => {
+                    pending.ccw = true;
+                    pending.cw = false;
+                }
+            }
+            return;
+        }
         let mut intents = self.sim.world.resource_mut::<Intents>();
         match action {
             UiAction::Play => intents.play = true,
@@ -183,6 +221,7 @@ impl App {
             UiAction::Menu => intents.menu = true,
             UiAction::Pause => intents.toggle_pause = true,
             UiAction::Mute => intents.toggle_mute = true,
+            UiAction::FlipCw | UiAction::FlipCcw => {}
         }
     }
 
@@ -300,13 +339,14 @@ impl AppRuntime {
     }
 }
 
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 pub fn run_desktop() -> anyhow::Result<()> {
     let _ = env_logger::try_init();
     let mut runtime = AppRuntime {
         app: App::new(),
         previous: Instant::now(),
     };
-    repame_shell::run_desktop("Web Game", (1280, 720), move |sched, ctx| {
+    repame_shell::run_desktop("Gravity Riot", (1280, 720), move |sched, ctx| {
         runtime.view(sched, ctx)
     })
 }

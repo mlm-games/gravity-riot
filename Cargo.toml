@@ -1,20 +1,19 @@
 [package]
-name = "web-game"
+name = "gravity-riot"
 version = "0.1.0"
 edition = "2024"
-description = "web-game - a repame + repose arcade template for Poki and other web portals"
-repository = "https://github.com/mlm-games/web-game"
+description = "Gravity Riot - a gravity-bending arcade action game for Poki and other web portals"
 keywords = ["gamedev", "game", "2d", "repose", "repame"]
 categories = ["game-development"]
 rust-version = "1.98"
-default-run = "web-game"
+default-run = "gravity-riot"
 
 [lib]
-name = "web_game"
+name = "gravity_riot"
 crate-type = ["cdylib", "rlib"]
 
 [[bin]]
-name = "web-game"
+name = "gravity-riot"
 path = "src/main.rs"
 
 [dependencies]

@@ -1,21 +1,38 @@
-
 use bevy_ecs::prelude::*;
 use glam::Vec2;
 
+pub use super::gravity::{Gravity, GravityDir};
 use super::platform::Platform;
 use super::save::SaveGame;
 
 pub const WORLD: [f32; 2] = [960.0, 540.0];
 pub const RUN_SECONDS: f32 = 60.0;
 pub const REVIVE_SECONDS: f32 = 15.0;
-pub const PLAYER_R: f32 = 17.0;
-pub const PLAYER_SPEED: f32 = 360.0;
-pub const ORB_R: f32 = 9.0;
-pub const ORB_COUNT: usize = 10;
+
+pub const PLAYER_R: f32 = 16.0;
+pub const PLAYER_SPEED: f32 = 300.0;
+pub const PLAYER_ACCEL: f32 = 2600.0;
+pub const PLAYER_FRICTION: f32 = 9.0;
+pub const JUMP_SPEED: f32 = 520.0;
+pub const MAX_HP: i32 = 3;
+pub const HURT_INVULN: f32 = 1.2;
+
+pub const GRAVITY_ACCEL: f32 = 1500.0;
+pub const ENEMY_FRICTION: f32 = 6.0;
+pub const FLIP_COOLDOWN: f32 = 0.30;
+pub const FLIP_BOOST: f32 = 150.0;
+
+pub const ENEMY_R: f32 = 14.0;
+pub const ENEMY_SPEED: f32 = 175.0;
+pub const ENEMY_COUNT: usize = 5;
+pub const ENEMY_SPAWN_MARGIN: f32 = 64.0;
+pub const CRUSH_SPEED: f32 = 430.0;
+
+pub const CORE_R: f32 = 9.0;
+pub const CORE_SPAWN_LIFE: f32 = 0.26;
 pub const SPAWN_MARGIN: f32 = 48.0;
 pub const POP_LIFE: f32 = 0.7;
 pub const BURST_LIFE: f32 = 0.32;
-pub const ORB_SPAWN_LIFE: f32 = 0.26;
 pub const LOOK_LERP: f32 = 14.0;
 pub const MAX_REVIVES: i32 = 1;
 
@@ -31,6 +48,10 @@ pub struct Field {
 impl Field {
     pub fn new(width: f32, height: f32) -> Self {
         Self { width, height }
+    }
+
+    pub fn clamp_inside(&self, pos: Vec2, r: f32) -> Vec2 {
+        pos.clamp(Vec2::splat(r), Vec2::new(self.width - r, self.height - r))
     }
 }
 
@@ -67,6 +88,9 @@ pub struct RunState {
     pub transition: bool,
     pub revive_pending: bool,
     pub break_t: f32,
+    pub hp: i32,
+    pub invuln: f32,
+    pub slains: i32,
 }
 
 impl Default for RunState {
@@ -83,6 +107,9 @@ impl Default for RunState {
             transition: false,
             revive_pending: false,
             break_t: 0.0,
+            hp: MAX_HP,
+            invuln: 0.0,
+            slains: 0,
         }
     }
 }
@@ -104,19 +131,52 @@ impl RunState {
 #[derive(Component, Clone, Copy, Debug)]
 pub struct PlayerBody {
     pub pos: Vec2,
+    pub vel: Vec2,
     pub look: Vec2,
+    pub grounded: bool,
 }
 
 #[derive(Component, Clone, Copy, Debug)]
-pub struct Orb {
+pub struct EnemyBody {
     pub pos: Vec2,
-    pub bob: f32,
+    pub vel: Vec2,
+}
+
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Core {
+    pub pos: Vec2,
     pub age: f32,
 }
 
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct InputState {
     pub dir: Vec2,
+    pub jump: bool,
+    pub rotate_cw: bool,
+    pub rotate_ccw: bool,
+    pub set_gravity: Option<GravityDir>,
+}
+
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct FlipLatch {
+    pub cw: bool,
+    pub ccw: bool,
+}
+
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct PendingFlip {
+    pub cw: bool,
+    pub ccw: bool,
+    pub absolute: Option<GravityDir>,
+}
+
+impl InputState {
+    pub fn consume_flips(&self) -> (bool, bool) {
+        (
+            self.rotate_cw || self.set_gravity.is_some(),
+            self.rotate_ccw || self.set_gravity.is_some(),
+        )
+    }
 }
 
 #[derive(Resource, Clone, Debug, Default)]
@@ -237,6 +297,9 @@ pub enum SfxCue {
     Ui,
     Death,
     Revive,
+    Flip,
+    Crush,
+    Hurt,
 }
 
 pub fn start_run(world: &mut World) {
@@ -250,10 +313,16 @@ pub fn start_run(world: &mut World) {
         run.record = false;
         run.revives_left = MAX_REVIVES;
         run.revive_pending = false;
+        run.hp = MAX_HP;
+        run.invuln = 0.0;
+        run.slains = 0;
     }
+    *world.resource_mut::<Gravity>() = Gravity::default();
     world.resource_mut::<Pops>().list.clear();
+    world.resource_mut::<Pops>().bursts.clear();
     world.resource_mut::<Platform>().gameplay_start();
-    respawn_orbs(world);
+    clear_actors(world);
+    spawn_world(world);
     queue_sfx(world, SfxCue::Ui);
 }
 
@@ -310,8 +379,19 @@ fn apply_revive(world: &mut World) {
         run.run_time_left = REVIVE_SECONDS;
         run.revives_left -= 1;
         run.revive_pending = false;
+        run.hp = MAX_HP;
+        run.invuln = 1.5;
     }
-    respawn_orbs(world);
+    clear_enemies(world);
+    *world.resource_mut::<Gravity>() = Gravity::default();
+    if let Some(entity) = player_entity(world) {
+        let field = *world.resource::<Field>();
+        let mut body = world.entity_mut(entity);
+        let mut player = body.get_mut::<PlayerBody>().expect("player");
+        player.pos = Vec2::new(field.width * 0.5, field.height * 0.5);
+        player.vel = Vec2::ZERO;
+        player.grounded = false;
+    }
     queue_sfx(world, SfxCue::Revive);
 }
 
@@ -325,6 +405,8 @@ fn deny_revive(world: &mut World) {
 
 pub fn to_menu(world: &mut World) {
     world.resource_mut::<Platform>().gameplay_stop();
+    clear_actors(world);
+    spawn_world(world);
     let mut run = world.resource_mut::<RunState>();
     run.phase = Phase::Menu;
     run.panel = Panel::Main;
@@ -361,7 +443,7 @@ pub fn apply_intents(world: &mut World) {
             save.save_data();
             save.data.muted
         };
-        log::info!("web-game: muted {muted}");
+        log::info!("gravity-riot: muted {muted}");
     }
     let transitioning = world.resource::<Transition>().running();
     if intents.play && phase == Phase::Menu && panel != Panel::None && !transitioning {
@@ -383,72 +465,87 @@ pub fn player_entity(world: &mut World) -> Option<Entity> {
     q.iter(world).next()
 }
 
-pub fn spawn_world(world: &mut World) {
-    let field = *world.resource::<Field>();
-    let mut rng = crate::sim::rng::Rng::new(0x5EED_1234);
+pub fn clear_actors(world: &mut World) {
     if let Some(entity) = player_entity(world) {
         world.entity_mut(entity).despawn();
     }
-    for entity in orb_entities(world) {
+    for entity in marked_entities::<EnemyBody>(world) {
         world.entity_mut(entity).despawn();
     }
+    for entity in marked_entities::<Core>(world) {
+        world.entity_mut(entity).despawn();
+    }
+}
+
+fn clear_enemies(world: &mut World) {
+    for entity in marked_entities::<EnemyBody>(world) {
+        world.entity_mut(entity).despawn();
+    }
+}
+
+fn marked_entities<M: Component>(world: &mut World) -> Vec<Entity> {
+    let mut q = world.query_filtered::<Entity, With<M>>();
+    q.iter(world).collect()
+}
+
+pub fn spawn_world(world: &mut World) {
+    let field = *world.resource::<Field>();
     world.spawn(PlayerBody {
         pos: Vec2::new(field.width * 0.5, field.height * 0.5),
+        vel: Vec2::ZERO,
         look: Vec2::ZERO,
+        grounded: false,
     });
-    for i in 0..ORB_COUNT {
-        let pos = free_spot(&mut rng, world);
-        world.spawn(Orb {
+    spawn_enemy_wave(world, ENEMY_COUNT);
+}
+
+pub fn spawn_enemy_wave(world: &mut World, count: usize) {
+    let mut rng = crate::sim::rng::Rng::new(
+        0x5EED_1234 ^ world.resource::<RunState>().score as u64 ^ 0x9E37_79B9,
+    );
+    let field = *world.resource::<Field>();
+    for _ in 0..count {
+        let pos = free_spot(&mut rng, world, field.width, field.height);
+        world.spawn(EnemyBody {
             pos,
-            bob: i as f32 * 0.7,
-            age: 0.0,
+            vel: Vec2::ZERO,
         });
     }
 }
 
-fn free_spot(rng: &mut crate::sim::rng::Rng, world: &mut World) -> Vec2 {
-    let field = world.resource::<Field>();
-    let (fw, fh) = (field.width, field.height);
-    let mut existing = world
-        .query::<&Orb>()
+pub fn enemy_entities(world: &mut World) -> Vec<Entity> {
+    marked_entities::<EnemyBody>(world)
+}
+
+pub fn core_entities(world: &mut World) -> Vec<Entity> {
+    marked_entities::<Core>(world)
+}
+
+fn free_spot(rng: &mut crate::sim::rng::Rng, world: &mut World, fw: f32, fh: f32) -> Vec2 {
+    let mut taken = world
+        .query::<&EnemyBody>()
         .iter(world)
-        .map(|orb| orb.pos)
+        .map(|e| e.pos)
         .collect::<Vec<_>>();
+    if let Some(entity) = player_entity(world)
+        && let Some(player) = world.get::<PlayerBody>(entity)
+    {
+        taken.push(player.pos);
+    }
     for _ in 0..32 {
         let candidate = Vec2::new(
-            rng.range(SPAWN_MARGIN, fw - SPAWN_MARGIN),
-            rng.range(SPAWN_MARGIN, fh - SPAWN_MARGIN),
+            rng.range(ENEMY_SPAWN_MARGIN, fw - ENEMY_SPAWN_MARGIN),
+            rng.range(ENEMY_SPAWN_MARGIN, fh - ENEMY_SPAWN_MARGIN),
         );
-        if existing
+        if taken
             .iter()
-            .all(|pos| pos.distance(candidate) > ORB_R * 6.0)
+            .all(|pos| pos.distance(candidate) > ENEMY_R * 6.0)
         {
             return candidate;
         }
-        existing.push(candidate);
+        taken.push(candidate);
     }
     Vec2::new(fw * 0.5, fh * 0.5)
-}
-
-pub fn respawn_orbs(world: &mut World) {
-    for entity in orb_entities(world) {
-        world.entity_mut(entity).despawn();
-    }
-    let mut rng =
-        crate::sim::rng::Rng::new(0x5EED_1234 ^ world.resource::<RunState>().score as u64);
-    for i in 0..ORB_COUNT {
-        let pos = free_spot(&mut rng, world);
-        world.spawn(Orb {
-            pos,
-            bob: i as f32 * 0.7,
-            age: 0.0,
-        });
-    }
-}
-
-fn orb_entities(world: &mut World) -> Vec<Entity> {
-    let mut q = world.query_filtered::<Entity, With<Orb>>();
-    q.iter(world).collect()
 }
 
 pub fn queue_sfx(world: &mut World, cue: SfxCue) {
@@ -516,6 +613,8 @@ mod wipe_tests {
         world.init_resource::<SfxQueue>();
         world.init_resource::<repame_sim::SimTime>();
         world.init_resource::<Intents>();
+        world.insert_resource(Field::new(WORLD[0], WORLD[1]));
+        world.insert_resource(Gravity::default());
         world
     }
 
@@ -590,5 +689,52 @@ mod wipe_tests {
             world.resource::<Transition>().phase,
             TransitionPhase::Holding
         );
+    }
+
+    #[test]
+    fn a_start_spawns_the_player_and_a_full_wave() {
+        let mut world = test_world();
+        start_run(&mut world);
+        assert!(player_entity(&mut world).is_some());
+        assert_eq!(enemy_entities(&mut world).len(), ENEMY_COUNT);
+        assert_eq!(world.resource::<RunState>().hp, MAX_HP);
+        assert_eq!(world.resource::<Gravity>().dir, GravityDir::Down);
+    }
+
+    #[test]
+    fn restarting_never_leaks_actors() {
+        let mut world = test_world();
+        start_run(&mut world);
+        world.spawn(EnemyBody {
+            pos: Vec2::new(10.0, 10.0),
+            vel: Vec2::ZERO,
+        });
+        world.spawn(Core {
+            pos: Vec2::new(20.0, 20.0),
+            age: 0.0,
+        });
+        start_run(&mut world);
+        assert_eq!(enemy_entities(&mut world).len(), ENEMY_COUNT);
+        assert!(core_entities(&mut world).is_empty());
+        assert_eq!(
+            world
+                .query_filtered::<Entity, With<PlayerBody>>()
+                .iter(&world)
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn pausing_toggles_and_survives_a_repeat() {
+        let mut world = test_world();
+        start_run(&mut world);
+        assert!(!world.resource::<RunState>().paused);
+        world.resource_mut::<Intents>().toggle_pause = true;
+        apply_intents(&mut world);
+        assert!(world.resource::<RunState>().paused);
+        world.resource_mut::<Intents>().toggle_pause = true;
+        apply_intents(&mut world);
+        assert!(!world.resource::<RunState>().paused);
     }
 }

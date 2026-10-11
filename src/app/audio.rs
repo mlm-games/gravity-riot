@@ -1,4 +1,3 @@
-
 use repame_audio::{Audio, AudioChannel, CueDef, Variation, db_to_linear};
 
 use crate::sim::rng::Rng;
@@ -15,10 +14,21 @@ impl SfxCue {
             Self::Ui => "ui",
             Self::Death => "death",
             Self::Revive => "revive",
+            Self::Flip => "flip",
+            Self::Crush => "crush",
+            Self::Hurt => "hurt",
         }
     }
 
-    const ALL: [SfxCue; 4] = [SfxCue::Pickup, SfxCue::Ui, SfxCue::Death, SfxCue::Revive];
+    const ALL: [SfxCue; 7] = [
+        SfxCue::Pickup,
+        SfxCue::Ui,
+        SfxCue::Death,
+        SfxCue::Revive,
+        SfxCue::Flip,
+        SfxCue::Crush,
+        SfxCue::Hurt,
+    ];
 }
 
 pub struct AudioDirector {
@@ -63,6 +73,9 @@ fn render_blip(cue: SfxCue, rng: &mut Rng) -> Vec<f32> {
         SfxCue::Ui => (1600, 440.0, 660.0, 0.10, 0.0),
         SfxCue::Death => (7000, 320.0, 90.0, 0.55, 0.35),
         SfxCue::Revive => (6000, 330.0, 990.0, 0.45, 0.0),
+        SfxCue::Flip => (3000, 180.0, 960.0, 0.18, 0.04),
+        SfxCue::Crush => (5000, 110.0, 42.0, 0.40, 0.50),
+        SfxCue::Hurt => (1800, 180.0, 80.0, 0.18, 0.24),
     };
     let jitter = 0.98 + 0.04 * rng.randf();
     let mut out = Vec::with_capacity(frames);

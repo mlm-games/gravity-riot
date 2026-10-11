@@ -1,4 +1,3 @@
-
 use super::UiAction;
 use repose_core::prelude::{Color, Modifier, StateColors, View};
 use repose_core::text::TextAlign;
@@ -25,6 +24,9 @@ pub const TOUCH_KNOB_DARK: Color = Color(0xC9, 0xD8, 0xEE, 0xFF);
 pub const TOUCH_CENTER: Color = Color(0x1E, 0x2A, 0x4A, 0xFF);
 
 pub const FONT: &str = "Fredoka";
+pub const GRAVITY: Color = Color(0xA8, 0x7C, 0xFF, 0xFF);
+pub const HP_FULL: Color = Color(0x7B, 0xD8, 0x8F, 0xFF);
+pub const HP_LOW: Color = Color(0xF4, 0x71, 0x6A, 0xFF);
 
 pub fn mix(a: Color, b: Color, t: f32) -> Color {
     let t = t.clamp(0.0, 1.0);

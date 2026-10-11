@@ -1,4 +1,3 @@
-
 use repose_core::prelude::{AlignItems, Color, Dp, Modifier, View};
 use repose_core::{JustifyContent, PaddingValues};
 use repose_ui::{Box as RBox, Column, ViewExt as _};
@@ -13,8 +12,8 @@ pub fn compose_main(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
             .align_items(AlignItems::CENTER),
     )
     .child((
-        centered("WEB GAME", 62.0, s),
-        centered("COLLECT ORBS BEFORE THE CLOCK RUNS OUT", 18.0, s),
+        centered("GRAVITY RIOT", 62.0, s),
+        centered("FLIP THE FLOOR. CRUSH THE SWARM.", 18.0, s),
         chip_row("BEST", &ui.best.to_string(), GOLD, s),
         button("PLAY", GOLD, 34.0, s, UiAction::Play, sink, false),
         button(
@@ -38,8 +37,9 @@ pub fn compose_death(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
             .align_items(AlignItems::CENTER),
     )
     .child((
-        centered("TIME UP", 56.0, s),
+        centered("SWARM CLAIMS YOU", 46.0, s),
         chip_row("SCORE", &ui.score.to_string(), GOLD, s),
+        chip_row("SLAIN", &ui.slains.to_string(), CREAM, s),
         chip_row("BEST", &ui.best.to_string(), CREAM, s),
         if ui.record {
             centered("NEW RECORD", 21.0, s)

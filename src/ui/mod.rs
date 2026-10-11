@@ -13,8 +13,9 @@ use repose_core::prelude::{AlignItems, JustifyContent, Modifier, View};
 use repose_ui::ViewExt as _;
 use repose_ui::{Box as RBox, Spacer, ZStack};
 
+use crate::sim::gravity::{Gravity, GravityDir};
 use crate::sim::save::SaveGame;
-use crate::sim::state::{BreakThen, Panel, Phase, Pops, RunState};
+use crate::sim::state::{BreakThen, MAX_HP, Panel, Phase, Pops, RunState};
 use palette::{CREAM, label, rect};
 
 pub const DESIGN: [f32; 2] = crate::sim::state::WORLD;
@@ -29,6 +30,8 @@ pub enum UiAction {
     Menu,
     Pause,
     Mute,
+    FlipCw,
+    FlipCcw,
 }
 
 #[derive(Resource, Clone, Default)]
@@ -62,6 +65,11 @@ pub struct SharedUi {
     pub panel: Panel,
     pub revive_pending: bool,
     pub revives_left: i32,
+    pub hp: i32,
+    pub slains: i32,
+    pub gravity: GravityDir,
+    pub flip_ready: bool,
+    pub enemies_left: usize,
     pub viewport: Vec2,
     pub touch: TouchHandle,
     pub pops: Vec<PopView>,
@@ -95,6 +103,11 @@ impl Default for SharedUi {
             panel: Panel::Main,
             revive_pending: false,
             revives_left: 1,
+            hp: MAX_HP,
+            slains: 0,
+            gravity: GravityDir::Down,
+            flip_ready: true,
+            enemies_left: 0,
             viewport: Vec2::new(DESIGN[0], DESIGN[1]),
             touch: Default::default(),
             pops: Vec::new(),
@@ -102,7 +115,7 @@ impl Default for SharedUi {
     }
 }
 
-pub fn sync_shared_ui(world: &World, ui: &mut SharedUi) {
+pub fn sync_shared_ui(world: &mut World, ui: &mut SharedUi) {
     let Some(run) = world.get_resource::<RunState>() else {
         return;
     };
@@ -116,6 +129,16 @@ pub fn sync_shared_ui(world: &World, ui: &mut SharedUi) {
     ui.panel = run.panel;
     ui.revive_pending = run.revive_pending;
     ui.revives_left = run.revives_left;
+    ui.hp = run.hp;
+    ui.slains = run.slains;
+    if let Some(gravity) = world.get_resource::<Gravity>() {
+        ui.gravity = gravity.dir;
+        ui.flip_ready = gravity.ready();
+    }
+    ui.enemies_left = world
+        .query_filtered::<Entity, With<crate::sim::state::EnemyBody>>()
+        .iter(world)
+        .count();
     if let Some(save) = world.get_resource::<SaveGame>() {
         ui.muted = save.data.muted;
     }
