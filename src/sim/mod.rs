@@ -144,7 +144,7 @@ fn enemy_system(world: &mut World) {
     for mut enemy in world.query::<&mut EnemyBody>().iter_mut(world) {
         let to_player = anchor - enemy.pos;
         let along = to_player.dot(tangent).clamp(-1.0, 1.0);
-        let push = along * ENEMY_SPEED * 6.0 * dt;
+        let push = along * ENEMY_SPEED * enemy.kind.speed_scale() * 6.0 * dt;
         enemy.vel += tangent * push;
         enemy.vel = damp_tangential(enemy.vel, gravity.unit(), ENEMY_FRICTION, dt);
     }
@@ -279,7 +279,7 @@ fn shots_system(world: &mut World) {
         let mut hits = Vec::new();
         for (bolt, at) in bolts {
             for (id, enemy) in world.query::<(Entity, &EnemyBody)>().iter(world) {
-                if at.distance(enemy.pos) <= SHOT_R + ENEMY_R {
+                if at.distance(enemy.pos) <= SHOT_R + enemy.kind.radius() {
                     hits.push((bolt, id, at));
                     break;
                 }
@@ -327,7 +327,8 @@ fn walls_system(world: &mut World) {
     let mut crush_sites: Vec<Vec2> = Vec::new();
     for (entity, mut enemy) in world.query::<(Entity, &mut EnemyBody)>().iter_mut(world) {
         let before = enemy.pos;
-        enemy.pos = field.clamp_inside(enemy.pos, ENEMY_R);
+        let reach = enemy.kind.radius();
+        enemy.pos = field.clamp_inside(enemy.pos, reach);
         let delta = enemy.pos - before;
         if delta.length() <= f32::EPSILON {
             continue;
@@ -369,7 +370,7 @@ fn touch_damage(world: &mut World) {
     let touching = world
         .query::<&EnemyBody>()
         .iter(world)
-        .any(|e| e.pos.distance(player_pos) <= PLAYER_R + ENEMY_R);
+        .any(|e| e.pos.distance(player_pos) <= PLAYER_R + e.kind.radius());
     if !touching {
         return;
     }
@@ -504,6 +505,7 @@ fn keep_enemy_count(world: &mut World) {
         world.spawn(EnemyBody {
             pos: spot,
             vel: Vec2::ZERO,
+            kind: crate::sim::state::EnemyKind::pick(&mut rng),
         });
     }
 }
@@ -724,6 +726,7 @@ mod arena_tests {
             .spawn(EnemyBody {
                 pos: Vec2::new(480.0, ENEMY_R),
                 vel: Vec2::ZERO,
+                kind: crate::sim::state::EnemyKind::Grunt,
             })
             .id();
         place_player(&mut world, Vec2::new(120.0, 500.0));
@@ -772,6 +775,7 @@ mod arena_tests {
             world.spawn(EnemyBody {
                 pos: Vec2::new(480.0, 500.0),
                 vel: Vec2::ZERO,
+                kind: crate::sim::state::EnemyKind::Grunt,
             });
         }
         place_player(&mut world, Vec2::new(40.0, 20.0));
@@ -906,6 +910,7 @@ mod arena_tests {
             .spawn(EnemyBody {
                 pos: Vec2::new(280.0, 500.0),
                 vel: Vec2::ZERO,
+                kind: crate::sim::state::EnemyKind::Grunt,
             })
             .id();
         place_player(&mut world, Vec2::new(120.0, 500.0));
@@ -952,6 +957,57 @@ mod arena_tests {
         assert!(
             bent.y < straight.y - 1.0,
             "the bolt should sag toward the floor: {straight} -> {bent}"
+        );
+    }
+
+    #[test]
+    fn the_roster_covers_every_kind_and_keeps_them_distinct() {
+        let mut rng = crate::sim::rng::Rng::new(99);
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..400 {
+            seen.insert(crate::sim::state::EnemyKind::pick(&mut rng));
+        }
+        assert_eq!(
+            seen.len(),
+            crate::sim::state::EnemyKind::ALL.len(),
+            "every kind should turn up in a normal run"
+        );
+        for kind in crate::sim::state::EnemyKind::ALL {
+            assert!(kind.speed_scale() > 0.0 && kind.speed_scale().is_finite());
+            assert!(kind.radius() > 0.0);
+            assert!(
+                kind.rig().ends_with(".renb") || !kind.rig().is_empty(),
+                "every kind needs its own rig"
+            );
+        }
+    }
+
+    #[test]
+    fn a_faster_kind_closes_the_gap_sooner() {
+        let closing = |kind| {
+            let mut world = test_world();
+            for entity in entity_ids::<EnemyBody>(&mut world) {
+                despawn(&mut world, entity);
+            }
+            world.spawn(EnemyBody {
+                pos: Vec2::new(800.0, 20.0),
+                vel: Vec2::ZERO,
+                kind,
+            });
+            place_player(&mut world, Vec2::new(100.0, 20.0));
+            for _ in 0..40 {
+                run_arena(&mut world, 1.0 / 60.0, idle());
+            }
+            let enemy = {
+                let mut q = world.query::<&EnemyBody>();
+                q.iter(&world).next().expect("enemy").pos
+            };
+            800.0 - enemy.x
+        };
+        assert!(
+            closing(crate::sim::state::EnemyKind::Dasher)
+                > closing(crate::sim::state::EnemyKind::Toper) + 20.0,
+            "a dasher should outrun a toper"
         );
     }
 

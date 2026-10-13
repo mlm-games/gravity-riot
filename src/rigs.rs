@@ -9,8 +9,8 @@ use repose_core::{
 use repose_ui::{Box as RBox, Spacer, ViewExt as _, ZStack};
 
 use crate::sim::state::{
-    BURST_LIFE, CORE_R, CORE_SPAWN_LIFE, Core, ENEMY_R, PLAYER_R, PlayerBody, Pops, RunState,
-    SHOT_R,
+    BURST_LIFE, CORE_R, CORE_SPAWN_LIFE, Core, ENEMY_R, EnemyKind, PLAYER_R, PlayerBody, Pops,
+    RunState, SHOT_R,
 };
 use crate::ui::palette::{CREAM, INK, rect};
 
@@ -23,6 +23,10 @@ const PUPIL_LOOK: f32 = 2.6;
 const COIN: &[u8] = include_bytes!("../assets/rigs/coin.renb");
 const BURST: &[u8] = include_bytes!("../assets/rigs/burst.renb");
 const BOLT: &[u8] = include_bytes!("../assets/rigs/bolt.renb");
+const BRUTE: &[u8] = include_bytes!("../assets/rigs/brute.renb");
+const DASHER: &[u8] = include_bytes!("../assets/rigs/dasher.renb");
+const TOPER: &[u8] = include_bytes!("../assets/rigs/toper.renb");
+const SPRIG: &[u8] = include_bytes!("../assets/rigs/sprig.renb");
 
 const BURST_SLOTS: usize = 12;
 const MAX_BOLTS: usize = 16;
@@ -34,6 +38,10 @@ pub struct Rigs {
     player: PlayerHostRef,
     player_pupils: PlayerHostRef,
     grunts: Vec<PlayerHostRef>,
+    brutes: Vec<PlayerHostRef>,
+    dashers: Vec<PlayerHostRef>,
+    topers: Vec<PlayerHostRef>,
+    sprigs: Vec<PlayerHostRef>,
     coins: Vec<PlayerHostRef>,
     bursts: Vec<PlayerHostRef>,
     bolts: Vec<PlayerHostRef>,
@@ -59,10 +67,25 @@ impl Rigs {
             player: rig("blob", BLOB),
             player_pupils: rig("blob_pupils", BLOB_PUPILS),
             grunts: (0..MAX_ENEMIES).map(|_| rig("grunt", GRUNT)).collect(),
+            brutes: (0..MAX_ENEMIES).map(|_| rig("brute", BRUTE)).collect(),
+            dashers: (0..MAX_ENEMIES).map(|_| rig("dasher", DASHER)).collect(),
+            topers: (0..MAX_ENEMIES).map(|_| rig("toper", TOPER)).collect(),
+            sprigs: (0..MAX_ENEMIES).map(|_| rig("sprig", SPRIG)).collect(),
             coins: (0..MAX_CORES).map(|_| rig("coin", COIN)).collect(),
             bursts: (0..BURST_SLOTS).map(|_| rig("burst", BURST)).collect(),
             bolts: (0..MAX_BOLTS).map(|_| rig("bolt", BOLT)).collect(),
         }
+    }
+
+    fn enemy_host(&self, kind: EnemyKind, slot: usize) -> &PlayerHostRef {
+        let pool = match kind {
+            EnemyKind::Grunt => &self.grunts,
+            EnemyKind::Brute => &self.brutes,
+            EnemyKind::Dasher => &self.dashers,
+            EnemyKind::Toper => &self.topers,
+            EnemyKind::Sprig => &self.sprigs,
+        };
+        &pool[slot % pool.len()]
     }
 
     pub fn tick(&mut self, steps: u32) {
@@ -73,6 +96,10 @@ impl Rigs {
         for host in [&self.backdrop, &self.player, &self.player_pupils]
             .into_iter()
             .chain(&self.grunts)
+            .chain(&self.brutes)
+            .chain(&self.dashers)
+            .chain(&self.topers)
+            .chain(&self.sprigs)
             .chain(&self.coins)
             .chain(&self.bursts)
             .chain(&self.bolts)
@@ -97,9 +124,9 @@ impl Rigs {
                 let r = CORE_R * (1.0 + 0.10 * bob) * entrance(core.age);
                 layers.push(actor(host, core.pos, r * 2.0, 1.0, vp, s, ctx));
             }
-            for (index, (pos, hurt)) in enemies(world).into_iter().enumerate() {
-                let host = &self.grunts[index % self.grunts.len()];
-                let size = ENEMY_R * 2.4;
+            for (index, (pos, kind, hurt)) in enemies(world).into_iter().enumerate() {
+                let host = self.enemy_host(kind, index);
+                let size = ENEMY_R * 2.4 * kind.size_scale();
                 if hurt {
                     layers.push(disc(vp, s, pos, size, CREAM));
                 }
@@ -201,12 +228,12 @@ fn burst_alpha(frac: f32) -> f32 {
     (1.0 - u * u).clamp(0.0, 1.0)
 }
 
-fn enemies(world: &mut World) -> Vec<(Vec2, bool)> {
+fn enemies(world: &mut World) -> Vec<(Vec2, EnemyKind, bool)> {
     let hurt = world.resource::<RunState>().invuln > 0.0;
     world
         .query::<&crate::sim::state::EnemyBody>()
         .iter(world)
-        .map(|e| (e.pos, hurt))
+        .map(|e| (e.pos, e.kind, hurt))
         .collect()
 }
 

@@ -159,6 +159,68 @@ pub struct PlayerBody {
 pub struct EnemyBody {
     pub pos: Vec2,
     pub vel: Vec2,
+    pub kind: EnemyKind,
+}
+
+/// The roster. Each kind pairs a rig with a chase speed and a body radius, so
+/// a wave reads as mixed rather than as one enemy stamped five times.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum EnemyKind {
+    #[default]
+    Grunt,
+    Brute,
+    Dasher,
+    Toper,
+    Sprig,
+}
+
+impl EnemyKind {
+    pub const ALL: [Self; 5] = [
+        Self::Grunt,
+        Self::Brute,
+        Self::Dasher,
+        Self::Toper,
+        Self::Sprig,
+    ];
+
+    pub fn speed_scale(self) -> f32 {
+        match self {
+            Self::Grunt => 1.0,
+            Self::Brute => 0.70,
+            Self::Dasher => 1.45,
+            Self::Toper => 0.50,
+            Self::Sprig => 0.90,
+        }
+    }
+
+    pub fn size_scale(self) -> f32 {
+        match self {
+            Self::Grunt => 1.0,
+            Self::Brute => 1.10,
+            Self::Dasher => 0.85,
+            Self::Toper => 1.20,
+            Self::Sprig => 0.95,
+        }
+    }
+
+    pub fn radius(self) -> f32 {
+        ENEMY_R * self.size_scale()
+    }
+
+    pub fn rig(self) -> &'static str {
+        match self {
+            Self::Grunt => "grunt",
+            Self::Brute => "brute",
+            Self::Dasher => "dasher",
+            Self::Toper => "toper",
+            Self::Sprig => "sprig",
+        }
+    }
+
+    pub fn pick(rng: &mut crate::sim::rng::Rng) -> Self {
+        let n = Self::ALL.len();
+        Self::ALL[((rng.randf() * n as f32) as usize).min(n - 1)]
+    }
 }
 
 #[derive(Component, Clone, Copy, Debug)]
@@ -580,6 +642,7 @@ pub fn spawn_enemy_wave(world: &mut World, count: usize) {
         world.spawn(EnemyBody {
             pos,
             vel: Vec2::ZERO,
+            kind: EnemyKind::pick(&mut rng),
         });
     }
 }
@@ -779,6 +842,7 @@ mod wipe_tests {
         world.spawn(EnemyBody {
             pos: Vec2::new(10.0, 10.0),
             vel: Vec2::ZERO,
+            kind: EnemyKind::Grunt,
         });
         world.spawn(Core {
             pos: Vec2::new(20.0, 20.0),

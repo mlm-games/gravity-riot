@@ -13,6 +13,12 @@ pub const SKY_LIT: &str = "#8FDCFB";
 pub const PINK: &str = "#FF9EB1";
 pub const SHADOW_ALPHA: f64 = 0.13;
 pub const GOLD: &str = "#FFC93C";
+pub const CORAL: &str = "#F4716A";
+pub const CORAL_LIT: &str = "#F98A84";
+pub const GREEN: &str = "#7BD88F";
+pub const GREEN_LIT: &str = "#A9E8B6";
+pub const CYAN: &str = "#46C8F5";
+pub const CYAN_LIT: &str = "#8FDFFB";
 
 /// A filled smile, built from two ellipses: the mouth, then a body-coloured
 /// lid over its upper half. Bezier tangents on an open arc render as a cusp

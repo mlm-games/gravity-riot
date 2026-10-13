@@ -1,31 +1,115 @@
 use crate::style::{self, Actor};
 
-/// The arena enemy. Canvas 44 keeps the on-screen footprint identical to the
-/// SVG import it replaces.
-pub fn grunt() -> Actor {
-    let mut a = Actor::new("grunt", 44, 44);
-    a.shadow(22.0, 35.5, 26.0, 6.5);
-    a.ellipse("body", 22.0, 21.0, 34.0, style::hex(style::BODY_TAN));
-    a.ellipse("highlight", 16.0, 14.5, 16.0, style::hex(style::TAN_LIT));
-    a.ring("outline", 22.0, 21.0, 34.0, 3.0, style::hex(style::INK));
+/// Every arena enemy shares one construction so the series reads as a family,
+/// and differs by hue, mass and one accessory. At the size an enemy occupies
+/// on screen, hue and mass are what actually separate them, so those vary.
+fn enemy(name: &str, body: &str, lit: &str, iris: &str, d: f64, weight: f64, crest: bool) -> Actor {
+    let mut a = Actor::new(name, 44, 44);
+    a.shadow(22.0, 34.5 + d * 0.05, 24.0, 6.0);
+    a.ellipse("body", 22.0, 21.0, d, style::hex(body));
+    a.ellipse("highlight", 16.0, 14.5, d * 0.47, style::hex(lit));
+    if crest {
+        a.pill(
+            "crest",
+            22.0,
+            21.0 - d * 0.5,
+            d * 0.34,
+            d * 0.22,
+            style::hex(lit),
+        );
+    }
+    a.ring("outline", 22.0, 21.0, d, weight, style::hex(style::INK));
+    let eye = d * 0.22;
     a.eye(
         "eye_l",
-        17.0,
-        20.0,
-        7.6,
-        style::hex(style::RED),
+        22.0 - d * 0.15,
+        20.2,
+        eye,
+        style::hex(iris),
         (-0.3, 0.3),
     );
     a.eye(
         "eye_r",
-        27.0,
-        20.0,
-        7.6,
-        style::hex(style::RED),
+        22.0 + d * 0.15,
+        20.2,
+        eye,
+        style::hex(iris),
         (-0.1, 0.3),
     );
-    a.pill("mouth", 22.0, 28.6, 9.0, 3.6, style::hex(style::INK));
+    a.pill(
+        "mouth",
+        22.0,
+        28.4,
+        d * 0.27,
+        d * 0.11,
+        style::hex(style::INK),
+    );
     a
+}
+
+/// The baseline chaser.
+pub fn grunt() -> Actor {
+    enemy(
+        "grunt",
+        style::BODY_TAN,
+        style::TAN_LIT,
+        style::RED,
+        34.0,
+        3.0,
+        false,
+    )
+}
+
+/// Slow and heavy: the one that survives a flip you did not aim well.
+pub fn brute() -> Actor {
+    enemy(
+        "brute",
+        style::CORAL,
+        style::CORAL_LIT,
+        style::CREAM,
+        36.0,
+        3.6,
+        true,
+    )
+}
+
+/// Quick and thin, so a swarm reads as mixed rather than uniform.
+pub fn dasher() -> Actor {
+    enemy(
+        "dasher",
+        style::CYAN,
+        style::CYAN_LIT,
+        style::INK,
+        28.0,
+        2.6,
+        false,
+    )
+}
+
+/// The bruiser you cannot outrun; you have to crush it.
+pub fn toper() -> Actor {
+    enemy(
+        "toper",
+        style::GOLD,
+        style::GOLD,
+        style::INK,
+        38.0,
+        4.0,
+        true,
+    )
+}
+
+/// Roams, so the floor is never a single colour.
+pub fn sprig() -> Actor {
+    enemy(
+        "sprig",
+        style::GREEN,
+        style::GREEN_LIT,
+        style::INK,
+        30.0,
+        2.8,
+        false,
+    )
 }
 
 /// The player. Eye centres here are the contract the pupil overlay matches:
@@ -105,6 +189,10 @@ pub fn blob_pupils() -> Actor {
 pub fn all() -> Vec<(&'static str, Actor)> {
     vec![
         ("grunt", grunt()),
+        ("brute", brute()),
+        ("dasher", dasher()),
+        ("toper", toper()),
+        ("sprig", sprig()),
         ("blob", blob()),
         ("blob_pupils", blob_pupils()),
         ("bolt", bolt()),

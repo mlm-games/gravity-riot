@@ -121,11 +121,11 @@ RenFile(
                     ),
                     kind: Shape(Ellipse(
                         pos: Animated(
-                            base: DVec2(22.0, 37.775),
+                            base: DVec2(22.0, 38.300000000000004),
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(26.0, 6.5),
+                            base: DVec2(24.0, 6.0),
                             keyframes: [],
                         ),
                     )),
@@ -349,7 +349,7 @@ RenFile(
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(16.0, 16.0),
+                            base: DVec2(15.979999999999999, 15.979999999999999),
                             keyframes: [],
                         ),
                     )),
@@ -580,11 +580,11 @@ RenFile(
                     ),
                     kind: Shape(Ellipse(
                         pos: Animated(
-                            base: DVec2(17.0, 20.0),
+                            base: DVec2(16.9, 20.2),
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(7.6, 7.6),
+                            base: DVec2(7.48, 7.48),
                             keyframes: [],
                         ),
                     )),
@@ -692,11 +692,11 @@ RenFile(
                     ),
                     kind: Shape(Ellipse(
                         pos: Animated(
-                            base: DVec2(16.6352, 20.3648),
+                            base: DVec2(16.54096, 20.55904),
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(3.5719999999999996, 3.5719999999999996),
+                            base: DVec2(3.5156, 3.5156),
                             keyframes: [],
                         ),
                     )),
@@ -804,11 +804,11 @@ RenFile(
                     ),
                     kind: Shape(Ellipse(
                         pos: Animated(
-                            base: DVec2(15.4952, 19.148799999999998),
+                            base: DVec2(15.418959999999998, 19.36224),
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(1.672, 1.672),
+                            base: DVec2(1.6456000000000002, 1.6456000000000002),
                             keyframes: [],
                         ),
                     )),
@@ -916,11 +916,11 @@ RenFile(
                     ),
                     kind: Shape(Ellipse(
                         pos: Animated(
-                            base: DVec2(27.0, 20.0),
+                            base: DVec2(27.1, 20.2),
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(7.6, 7.6),
+                            base: DVec2(7.48, 7.48),
                             keyframes: [],
                         ),
                     )),
@@ -1028,11 +1028,11 @@ RenFile(
                     ),
                     kind: Shape(Ellipse(
                         pos: Animated(
-                            base: DVec2(26.8784, 20.3648),
+                            base: DVec2(26.980320000000003, 20.55904),
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(3.5719999999999996, 3.5719999999999996),
+                            base: DVec2(3.5156, 3.5156),
                             keyframes: [],
                         ),
                     )),
@@ -1140,11 +1140,11 @@ RenFile(
                     ),
                     kind: Shape(Ellipse(
                         pos: Animated(
-                            base: DVec2(25.7384, 19.148799999999998),
+                            base: DVec2(25.858320000000003, 19.36224),
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(1.672, 1.672),
+                            base: DVec2(1.6456000000000002, 1.6456000000000002),
                             keyframes: [],
                         ),
                     )),
@@ -1252,15 +1252,15 @@ RenFile(
                     ),
                     kind: Shape(Rect(
                         pos: Animated(
-                            base: DVec2(22.0, 28.6),
+                            base: DVec2(22.0, 28.4),
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(9.0, 3.6),
+                            base: DVec2(9.18, 3.74),
                             keyframes: [],
                         ),
                         rounded: Animated(
-                            base: 1.8,
+                            base: 1.87,
                             keyframes: [],
                         ),
                     )),
