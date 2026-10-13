@@ -703,6 +703,7 @@ fn free_enemy_spot(rng: &mut Rng, world: &mut World, fw: f32, fh: f32) -> Vec2 {
 mod arena_tests {
     use super::*;
     use crate::sim::state::{Intents, Phase, player_entity};
+    use crate::ui::SharedUi;
 
     fn run_arena(world: &mut World, seconds: f32, input: InputState) {
         world.resource_mut::<repame_sim::SimTime>().delta_secs = seconds;
@@ -1237,6 +1238,21 @@ mod arena_tests {
             "rooms should not all punish the same flip: {} distinct",
             seen.len()
         );
+    }
+
+    #[test]
+    fn a_phone_in_portrait_is_asked_to_rotate() {
+        let ui = |x, y| SharedUi {
+            viewport: Vec2::new(x, y),
+            ..Default::default()
+        };
+        assert!(ui(390.0, 844.0).rotate_hint(), "phone portrait");
+        assert!(
+            !ui(820.0, 1180.0).rotate_hint(),
+            "a tablet keeps a 0.85 ui scale, which is readable, so it plays portrait"
+        );
+        assert!(!ui(844.0, 390.0).rotate_hint(), "phone landscape");
+        assert!(!ui(1280.0, 720.0).rotate_hint(), "desktop");
     }
 
     #[test]

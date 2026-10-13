@@ -57,6 +57,7 @@ pub struct App {
     held: HashSet<PhysicalKey>,
     viewport_dp: [f32; 2],
     ready_announced: bool,
+    suspended_last: bool,
 }
 
 impl App {
@@ -117,6 +118,7 @@ impl App {
             held: HashSet::new(),
             viewport_dp: state::WORLD,
             ready_announced: false,
+            suspended_last: false,
         }
     }
 
@@ -158,6 +160,7 @@ impl App {
         } else {
             drain_actions(&mut self.sim.world);
         }
+        self.sync_gameplay_visibility();
         let steps = self.advance(dt);
         self.rigs.tick(steps);
         self.sync_audio(dt);
@@ -265,6 +268,26 @@ impl App {
                 schedule.run(world);
             }
         })
+    }
+
+    /// The portal only counts impressions from time it believes is gameplay.
+    /// Hiding the tab, opening an ad, or being paused by the host must all emit
+    /// a stop, and coming back must emit a start again.
+    fn sync_gameplay_visibility(&mut self) {
+        let suspended = self.platform.suspends_gameplay();
+        if suspended == self.suspended_last {
+            return;
+        }
+        self.suspended_last = suspended;
+        if !self.sim.world.resource::<RunState>().playing() {
+            return;
+        }
+        let mut platform = self.sim.world.resource_mut::<sim_platform::Platform>();
+        if suspended {
+            platform.gameplay_stop();
+        } else {
+            platform.gameplay_start();
+        }
     }
 
     fn sync_audio(&mut self, dt: Duration) {

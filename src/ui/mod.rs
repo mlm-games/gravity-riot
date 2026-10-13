@@ -9,14 +9,16 @@ use std::sync::{Arc, Mutex};
 
 use bevy_ecs::prelude::*;
 use glam::Vec2;
+use repose_core::Dp;
 use repose_core::prelude::{AlignItems, JustifyContent, Modifier, View};
+use repose_ui::Column;
 use repose_ui::ViewExt as _;
 use repose_ui::{Box as RBox, Spacer, ZStack};
 
 use crate::sim::gravity::{Gravity, GravityDir};
 use crate::sim::save::SaveGame;
 use crate::sim::state::{BreakThen, MAX_HP, Panel, Phase, Pops, RunState};
-use palette::{CREAM, label, rect};
+use palette::{CREAM, icon, label, label_plain, rect};
 
 pub const DESIGN: [f32; 2] = crate::sim::state::WORLD;
 
@@ -90,8 +92,14 @@ impl SharedUi {
 
     pub fn world_scale(&self) -> f32 {
         (self.viewport.x / DESIGN[0])
-            .max(self.viewport.y / DESIGN[1])
+            .min(self.viewport.y / DESIGN[1])
             .max(1e-6)
+    }
+
+    /// A phone held upright gets a taller arena, but the HUD would shrink to
+    /// the point of being unreadable, so it is asked to turn instead.
+    pub fn rotate_hint(&self) -> bool {
+        self.viewport.y > self.viewport.x && self.viewport.x < 760.0
     }
 }
 
@@ -164,6 +172,33 @@ pub fn sync_shared_ui(world: &mut World, ui: &mut SharedUi) {
     }
 }
 
+fn rotate_notice(vp: [f32; 2]) -> View {
+    let scale = (vp[1] / DESIGN[1]).clamp(0.7, 1.6);
+    ZStack(
+        Modifier::new()
+            .fill_max_size()
+            .background(palette::SCRIM)
+            .input_blocker(),
+    )
+    .child(
+        Column(
+            Modifier::new()
+                .align_items(AlignItems::CENTER)
+                .gap(Dp(18.0 * scale)),
+        )
+        .child((
+            icon("screen_rotation", 96.0 * scale, scale),
+            label_plain(
+                Modifier::new(),
+                "TURN YOUR DEVICE SIDEWAYS",
+                26.0 * scale,
+                palette::CREAM,
+                scale,
+            ),
+        )),
+    )
+}
+
 #[derive(Clone, Copy)]
 pub struct PopView {
     pub pos: [f32; 2],
@@ -221,6 +256,9 @@ pub fn compose_root(ui: &SharedUi, sink: Sink) -> View {
     let vp = [ui.viewport.x, ui.viewport.y];
     let base = hud::compose(ui, s, vp, &sink);
     let touch = touch::compose(ui, s, vp);
+    if ui.rotate_hint() {
+        return ZStack(Modifier::new().fill_max_size()).child((base, rotate_notice(vp)));
+    }
     let overlay = match ui.phase {
         Phase::Menu => match ui.panel {
             Panel::Main => menus::compose_main(ui, s, &sink),

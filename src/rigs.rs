@@ -218,9 +218,14 @@ fn actor(
     RBox(box_modifier).child(actors_view(host.clone(), ctx.clone()))
 }
 
+/// Contain, not cover. Covering makes the field *smaller* than the design
+/// canvas on the tighter axis, which on a phone in portrait leaves a 250px-wide
+/// arena and on an ultrawide collapses it to a 270px sliver. Containing grows
+/// the field instead, so the arena is always at least 960x540 and the mapping
+/// stays exact.
 pub fn grid_scale(vp: [f32; 2]) -> f32 {
     (vp[0] / crate::ui::DESIGN[0])
-        .max(vp[1] / crate::ui::DESIGN[1])
+        .min(vp[1] / crate::ui::DESIGN[1])
         .max(1e-6)
 }
 
@@ -354,6 +359,43 @@ fn player_body(world: &mut World) -> Option<(Vec2, Vec2, bool)> {
     let hurt = world.resource::<RunState>().invuln > 0.0;
     let mut q = world.query::<&PlayerBody>();
     q.iter(world).next().map(|b| (b.pos, b.look, hurt))
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    /// The arena must never fall below the design canvas on either axis, or a
+    /// phone in portrait gets a 250px-wide playfield.
+    #[test]
+    fn the_field_is_never_smaller_than_the_design_canvas() {
+        let cases: [([f32; 2], &str); 5] = [
+            ([1280.0, 720.0], "desktop"),
+            ([390.0, 844.0], "phone portrait"),
+            ([844.0, 390.0], "phone landscape"),
+            ([820.0, 1180.0], "tablet portrait"),
+            ([2560.0, 720.0], "ultrawide"),
+        ];
+        for (vp, name) in cases {
+            let field = field_size(vp);
+            assert!(
+                field[0] >= crate::ui::DESIGN[0] - 0.5 && field[1] >= crate::ui::DESIGN[1] - 0.5,
+                "{name}: field {field:?} is smaller than {:?}",
+                crate::ui::DESIGN
+            );
+        }
+    }
+
+    /// The world mapping has to stay exact, or actors drift from the sim.
+    #[test]
+    fn the_field_maps_exactly_onto_the_viewport() {
+        for vp in [[1280.0f32, 720.0], [390.0, 844.0], [2560.0, 720.0]] {
+            let field = field_size(vp);
+            let s = grid_scale(vp);
+            assert!((field[0] * s - vp[0]).abs() < 0.01);
+            assert!((field[1] * s - vp[1]).abs() < 0.01);
+        }
+    }
 }
 
 #[cfg(test)]
