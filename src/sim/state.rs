@@ -124,6 +124,9 @@ pub struct RunState {
 
 impl RunState {
     pub fn room_enemies(&self) -> usize {
+        if is_boss_room(self.room) {
+            return 0;
+        }
         (ENEMY_COUNT + self.room * ROOM_STEP).min(ENEMY_COUNT * 4)
     }
 }
@@ -217,6 +220,61 @@ pub fn hazards_for(room: usize, field: &Field) -> Vec<Band> {
 #[derive(Resource, Clone, Debug, Default)]
 pub struct Hazards {
     pub bands: Vec<Band>,
+}
+
+/// The floor boss. It holds the last room, so the run has a climax rather than
+/// a sixth identical arena.
+pub const BOSS_HP: i32 = 9;
+pub const BOSS_R: f32 = 34.0;
+pub const BOSS_SPEED: f32 = 120.0;
+pub const BOSS_SLAM: f32 = 3.2;
+pub const BOSS_SLAM_RANGE: f32 = 74.0;
+pub const BOSS_HIT_SCORE: i32 = 150;
+
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Boss {
+    pub pos: Vec2,
+    pub vel: Vec2,
+    pub hp: i32,
+    pub slam_t: f32,
+}
+
+impl Boss {
+    pub fn alive(&self) -> bool {
+        self.hp > 0
+    }
+}
+
+/// The last floor is the boss rather than a wave.
+pub fn is_boss_room(room: usize) -> bool {
+    room + 1 >= ROOMS
+}
+
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct BossState {
+    pub engaged: bool,
+}
+
+pub fn spawn_boss(world: &mut World) {
+    if world.query::<&Boss>().iter(world).next().is_some() {
+        return;
+    }
+    let field = *world.resource::<Field>();
+    world.spawn(Boss {
+        pos: Vec2::new(field.width * 0.5, field.height - BOSS_R),
+        vel: Vec2::ZERO,
+        hp: BOSS_HP,
+        slam_t: BOSS_SLAM,
+    });
+    world.resource_mut::<BossState>().engaged = true;
+    queue_sfx(world, SfxCue::Death);
+}
+
+pub fn clear_boss(world: &mut World) {
+    for entity in marked_entities::<Boss>(world) {
+        world.entity_mut(entity).despawn();
+    }
+    world.resource_mut::<BossState>().engaged = false;
 }
 
 impl Hazards {
@@ -628,6 +686,9 @@ pub fn next_room(world: &mut World) {
     }
     spawn_enemy_wave(world, world.resource::<RunState>().room_enemies());
     let room = world.resource::<RunState>().room;
+    if is_boss_room(room) {
+        spawn_boss(world);
+    }
     world.resource_mut::<Hazards>().set_for(room, &field);
 }
 
@@ -714,6 +775,7 @@ pub fn clear_actors(world: &mut World) {
     for entity in marked_entities::<Shot>(world) {
         world.entity_mut(entity).despawn();
     }
+    clear_boss(world);
 }
 
 fn clear_enemies(world: &mut World) {
@@ -739,6 +801,7 @@ pub fn spawn_world(world: &mut World) {
         grounded: false,
     });
     spawn_enemy_wave(world, ENEMY_COUNT);
+    world.resource_mut::<BossState>().engaged = false;
 }
 
 pub fn spawn_enemy_wave(world: &mut World, count: usize) {
@@ -864,6 +927,7 @@ mod wipe_tests {
         world.insert_resource(Field::new(WORLD[0], WORLD[1]));
         world.insert_resource(Gravity::default());
         world.init_resource::<Hazards>();
+        world.init_resource::<crate::sim::state::BossState>();
         world
     }
 

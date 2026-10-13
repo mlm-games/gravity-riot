@@ -151,6 +151,40 @@ pub fn blob() -> Actor {
     a
 }
 
+/// The floor boss. Much larger canvas than anything else in the game so the
+/// scale difference survives being drawn at the same on-screen size.
+pub fn warden() -> Actor {
+    let mut a = Actor::new("warden", 96, 96);
+    a.shadow(48.0, 86.0, 62.0, 12.0);
+    a.ellipse("body", 48.0, 56.0, 76.0, style::hex("#A87CFF"));
+    a.ellipse("highlight", 34.0, 40.0, 32.0, style::hex("#D6C6FF"));
+    a.ring("outline", 48.0, 56.0, 76.0, 5.5, style::hex(style::INK));
+    for (i, x) in [33.0f64, 48.0, 63.0].into_iter().enumerate() {
+        a.pill(
+            &format!("crown_{i}"),
+            x,
+            16.0,
+            12.0,
+            22.0,
+            style::hex("#C9B6FF"),
+        );
+    }
+    a.pill("crown_band", 48.0, 27.0, 48.0, 9.0, style::hex("#8A6BFF"));
+    a.eye("eye_l", 34.0, 54.0, 17.0, style::hex("#FFF3D0"), (0.0, 0.4));
+    a.eye("eye_r", 62.0, 54.0, 17.0, style::hex("#FFF3D0"), (0.0, 0.4));
+    style::smile(
+        &mut a,
+        "mouth",
+        48.0,
+        72.0,
+        30.0,
+        11.0,
+        style::hex(style::INK),
+        style::hex("#A87CFF"),
+    );
+    a
+}
+
 /// One spike tile. Tiled along a wall by the game, so a band of any length
 /// costs a single rig.
 pub fn spike() -> Actor {
@@ -215,5 +249,6 @@ pub fn all() -> Vec<(&'static str, Actor)> {
         ("blob_pupils", blob_pupils()),
         ("bolt", bolt()),
         ("spike", spike()),
+        ("warden", warden()),
     ]
 }

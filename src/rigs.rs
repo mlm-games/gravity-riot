@@ -9,8 +9,8 @@ use repose_core::{
 use repose_ui::{Box as RBox, Spacer, ViewExt as _, ZStack};
 
 use crate::sim::state::{
-    BURST_LIFE, CORE_R, CORE_SPAWN_LIFE, Core, ENEMY_R, EnemyKind, Hazards, PLAYER_R, PlayerBody,
-    Pops, RunState, SHOT_R, SPIKE_R,
+    BOSS_R, BURST_LIFE, CORE_R, CORE_SPAWN_LIFE, Core, ENEMY_R, EnemyKind, Hazards, PLAYER_R,
+    PlayerBody, Pops, RunState, SHOT_R, SPIKE_R,
 };
 use crate::ui::palette::{CREAM, INK, rect};
 
@@ -28,6 +28,7 @@ const DASHER: &[u8] = include_bytes!("../assets/rigs/dasher.renb");
 const TOPER: &[u8] = include_bytes!("../assets/rigs/toper.renb");
 const SPRIG: &[u8] = include_bytes!("../assets/rigs/sprig.renb");
 const SPIKE: &[u8] = include_bytes!("../assets/rigs/spike.renb");
+const WARDEN: &[u8] = include_bytes!("../assets/rigs/warden.renb");
 
 const BURST_SLOTS: usize = 12;
 const MAX_BOLTS: usize = 16;
@@ -48,6 +49,7 @@ pub struct Rigs {
     bursts: Vec<PlayerHostRef>,
     bolts: Vec<PlayerHostRef>,
     spike: Vec<PlayerHostRef>,
+    warden: PlayerHostRef,
 }
 
 impl Default for Rigs {
@@ -78,6 +80,7 @@ impl Rigs {
             bursts: (0..BURST_SLOTS).map(|_| rig("burst", BURST)).collect(),
             bolts: (0..MAX_BOLTS).map(|_| rig("bolt", BOLT)).collect(),
             spike: (0..MAX_SPIKES).map(|_| rig("spike", SPIKE)).collect(),
+            warden: rig("warden", WARDEN),
         }
     }
 
@@ -108,6 +111,7 @@ impl Rigs {
             .chain(&self.bursts)
             .chain(&self.bolts)
             .chain(&self.spike)
+            .chain([&self.warden])
         {
             host.borrow_mut().tick_playback_fixed(dt);
         }
@@ -119,6 +123,21 @@ impl Rigs {
         let mut layers = vec![backdrop];
         let run = world.resource::<RunState>().clone();
         if run.panel != crate::sim::state::Panel::Main {
+            for (at, hurt) in boss(world) {
+                let size = BOSS_R * 2.4;
+                if hurt {
+                    layers.push(disc(vp, s, at, size, CREAM));
+                }
+                layers.push(actor(
+                    &self.warden,
+                    at,
+                    size,
+                    if hurt { 0.5 } else { 1.0 },
+                    vp,
+                    s,
+                    ctx,
+                ));
+            }
             for (index, at) in spikes(world).into_iter().enumerate() {
                 let host = &self.spike[index % self.spike.len()];
                 layers.push(actor(host, at, SPIKE_R * 2.0, 1.0, vp, s, ctx));
@@ -275,6 +294,15 @@ fn spikes(world: &mut World) -> Vec<Vec2> {
         }
     }
     out
+}
+
+fn boss(world: &mut World) -> Vec<(Vec2, bool)> {
+    world
+        .query::<&crate::sim::state::Boss>()
+        .iter(world)
+        .filter(|b| b.alive())
+        .map(|b| (b.pos, b.slam_t < 0.55))
+        .collect()
 }
 
 fn shots(world: &mut World) -> Vec<Vec2> {

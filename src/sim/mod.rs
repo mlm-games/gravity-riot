@@ -10,13 +10,14 @@ use glam::Vec2;
 use crate::sim::gravity::{Gravity, GravityDir};
 use crate::sim::rng::Rng;
 use crate::sim::state::{
-    BURST_LIFE, CORE_LIFE, CORE_R, CRUSH_SPEED, Core, ENEMY_FRICTION, ENEMY_R, ENEMY_SPEED,
-    EnemyBody, FIRE_COOLDOWN, FireLatch, FlipLatch, GRAVITY_ACCEL, HURT_INVULN, Hazards,
-    InputState, JUMP_SPEED, JumpLatch, LOOK_LERP, PLAYER_ACCEL, PLAYER_FRICTION, PLAYER_R,
-    PLAYER_SPEED, POP_LIFE, PendingFlip, PlayerBody, Pops, RunState, SHOT_KICK, SHOT_LIFE,
-    SHOT_PULL, SHOT_R, SHOT_SPEED, SPIKE_INSET, SfxCue, Shot, SpawnRng, Weapon, end_run,
-    player_entity, queue_sfx,
+    BOSS_HIT_SCORE, BOSS_R, BOSS_SLAM, BOSS_SLAM_RANGE, BOSS_SPEED, BURST_LIFE, CORE_LIFE, CORE_R,
+    CRUSH_SPEED, Core, ENEMY_FRICTION, ENEMY_R, ENEMY_SPEED, EnemyBody, FIRE_COOLDOWN, FireLatch,
+    FlipLatch, GRAVITY_ACCEL, HURT_INVULN, Hazards, InputState, JUMP_SPEED, JumpLatch, LOOK_LERP,
+    PLAYER_ACCEL, PLAYER_FRICTION, PLAYER_R, PLAYER_SPEED, POP_LIFE, PendingFlip, PlayerBody, Pops,
+    RunState, SHOT_KICK, SHOT_LIFE, SHOT_PULL, SHOT_R, SHOT_SPEED, SPIKE_INSET, SfxCue, Shot,
+    SpawnRng, Weapon, end_run, player_entity, queue_sfx,
 };
+use crate::sim::state::{Boss, clear_boss};
 
 pub fn build_schedule() -> Schedule {
     let mut s = Schedule::default();
@@ -33,6 +34,8 @@ pub fn build_schedule() -> Schedule {
             cores_system,
             pops_system,
             room_clear_system,
+            boss_system,
+            boss_hits,
             keep_enemy_count,
             run_clock,
         )
@@ -303,6 +306,110 @@ fn shots_system(world: &mut World) {
     }
 }
 
+/// Chases along the floor and slams on a timer; the slam only bites a player
+/// who is grounded and close, so being airborne is the answer to it.
+fn boss_system(world: &mut World) {
+    if !world.resource::<RunState>().playing() {
+        return;
+    }
+    let dt = world.resource::<repame_sim::SimTime>().delta_secs;
+    let gravity = gravity_dir(world);
+    let pull = gravity.unit();
+    let tangent = gravity.floor_tangent();
+    let field = *world.resource::<crate::sim::state::Field>();
+    let anchor = player_pos(world);
+    let mut slamming: Vec<Option<(Vec2, Vec2)>> = Vec::new();
+
+    for mut boss in world.query::<&mut Boss>().iter_mut(world) {
+        if !boss.alive() {
+            continue;
+        }
+        if let Some(anchor) = anchor {
+            let to_player = anchor - boss.pos;
+            let along = to_player.dot(tangent).clamp(-1.0, 1.0);
+            let push = along * BOSS_SPEED * 4.0 * dt;
+            boss.vel += tangent * push;
+        }
+        boss.vel = damp_tangential(boss.vel, pull, ENEMY_FRICTION, dt);
+        boss.vel += pull * (GRAVITY_ACCEL * dt);
+        let step = boss.vel * dt;
+        boss.pos += step;
+
+        let before = boss.pos;
+        boss.pos = field.clamp_inside(boss.pos, BOSS_R);
+        let delta = boss.pos - before;
+        if delta.length() > f32::EPSILON {
+            let impact = boss.vel.dot(pull);
+            boss.vel -= pull * impact;
+        }
+
+        boss.slam_t -= dt;
+        if boss.slam_t <= 0.0 {
+            boss.slam_t = BOSS_SLAM;
+            slamming.push(anchor.map(|at| (at, boss.pos)));
+        }
+    }
+    for (anchor, from) in slamming.drain(..).flatten() {
+        let grounded = player_grounded(world);
+        if grounded && anchor.distance(from) <= BOSS_SLAM_RANGE {
+            hurt_player(world, true);
+        }
+        queue_sfx(world, SfxCue::Crush);
+    }
+}
+
+fn player_grounded(world: &mut World) -> bool {
+    player_entity(world)
+        .and_then(|entity| world.get::<PlayerBody>(entity).map(|p| p.grounded))
+        .unwrap_or(false)
+}
+
+/// Bolts damage the boss instead of killing outright, and its death ends the run.
+fn boss_hits(world: &mut World) {
+    let bolts: Vec<(Entity, Vec2)> = world
+        .query::<(Entity, &Shot)>()
+        .iter(world)
+        .map(|(entity, shot)| (entity, shot.pos))
+        .collect();
+    let mut landed = Vec::new();
+    for (bolt, at) in bolts {
+        for mut boss in world.query::<&mut Boss>().iter_mut(world) {
+            if !boss.alive() {
+                continue;
+            }
+            if at.distance(boss.pos) <= SHOT_R + BOSS_R {
+                boss.hp -= 1;
+                landed.push(at);
+                despawn(world, bolt);
+                break;
+            }
+        }
+    }
+    for at in &landed {
+        world.resource_mut::<Pops>().bursts.push((*at, BURST_LIFE));
+        let mut run = world.resource_mut::<RunState>();
+        run.score = run.score.saturating_add(BOSS_HIT_SCORE);
+    }
+
+    let dead = world.query::<&Boss>().iter(world).any(|boss| !boss.alive());
+    if !dead || landed.is_empty() {
+        return;
+    }
+    clear_boss(world);
+    let at = player_pos(world).unwrap_or(Vec2::ZERO);
+    world
+        .resource_mut::<Pops>()
+        .bursts
+        .push((at, BURST_LIFE * 6.0));
+    {
+        let mut run = world.resource_mut::<RunState>();
+        run.won = true;
+        run.score = run.score.saturating_add(1_000);
+    }
+    queue_sfx(world, SfxCue::Revive);
+    end_run(world);
+}
+
 fn walls_system(world: &mut World) {
     if !world.resource::<RunState>().playing() {
         return;
@@ -525,7 +632,11 @@ fn room_clear_system(world: &mut World) {
         .query_filtered::<Entity, With<EnemyBody>>()
         .iter(world)
         .count();
-    if live > 0 {
+    let boss = world
+        .query::<&crate::sim::state::Boss>()
+        .iter(world)
+        .any(|b| b.alive());
+    if live > 0 || boss {
         return;
     }
     crate::sim::state::begin(world, crate::sim::state::PendingAction::NextRoom);
@@ -615,6 +726,7 @@ mod arena_tests {
         world.init_resource::<Weapon>();
         world.init_resource::<crate::sim::state::Transition>();
         world.init_resource::<Hazards>();
+        world.init_resource::<crate::sim::state::BossState>();
         world.init_resource::<crate::sim::state::SpawnRng>();
         world.init_resource::<PendingFlip>();
         world.init_resource::<Pops>();
@@ -1074,6 +1186,7 @@ mod arena_tests {
     fn a_spike_band_costs_health() {
         let mut world = test_world();
         world.init_resource::<Hazards>();
+        world.init_resource::<crate::sim::state::BossState>();
         world.resource_mut::<Intents>();
         for entity in entity_ids::<EnemyBody>(&mut world) {
             despawn(&mut world, entity);
@@ -1123,6 +1236,93 @@ mod arena_tests {
             seen.len() >= 3,
             "rooms should not all punish the same flip: {} distinct",
             seen.len()
+        );
+    }
+
+    #[test]
+    fn the_last_floor_is_a_boss_and_not_a_wave() {
+        assert!(crate::sim::state::is_boss_room(
+            crate::sim::state::ROOMS - 1
+        ));
+        assert!(!crate::sim::state::is_boss_room(0));
+        let run = RunState {
+            room: crate::sim::state::ROOMS - 1,
+            ..Default::default()
+        };
+        assert_eq!(run.room_enemies(), 0, "no adds on the boss floor");
+    }
+
+    #[test]
+    fn the_boss_takes_several_hits_and_only_then_loses() {
+        let mut world = test_world();
+        world.init_resource::<crate::sim::state::BossState>();
+        for entity in entity_ids::<EnemyBody>(&mut world) {
+            despawn(&mut world, entity);
+        }
+        crate::sim::state::spawn_boss(&mut world);
+        place_player(&mut world, Vec2::new(480.0, 500.0));
+        let slam = crate::sim::state::BOSS_SLAM;
+        let hp_at = |world: &mut World| {
+            let mut q = world.query::<&crate::sim::state::Boss>();
+            q.iter(world).next().map(|b| b.hp)
+        };
+        let start = hp_at(&mut world).expect("boss");
+        let mut fired = 0;
+        while hp_at(&mut world).is_some_and(|hp| hp > 0) && fired < 60 {
+            for mut b in world
+                .query::<&mut crate::sim::state::Boss>()
+                .iter_mut(&mut world)
+            {
+                b.slam_t = slam;
+            }
+            world.resource_mut::<RunState>().invuln = 99.0;
+            run_arena(
+                &mut world,
+                1.0 / 60.0,
+                InputState {
+                    fire: true,
+                    dir: Vec2::ZERO,
+                    ..idle()
+                },
+            );
+            fired += 1;
+            let standing = hp_at(&mut world).is_some_and(|hp| hp > 0);
+            assert!(
+                !standing || !world.resource::<RunState>().won,
+                "the run must not be won while the boss still stands"
+            );
+            for _ in 0..20 {
+                world.resource_mut::<RunState>().invuln = 99.0;
+                run_arena(&mut world, 1.0 / 60.0, idle());
+            }
+        }
+        assert!(
+            fired > 1,
+            "the boss should take more than one hit: {start} hp, {fired} volleys"
+        );
+        assert!(world.resource::<RunState>().won, "killing it wins the run");
+    }
+
+    #[test]
+    fn a_restarted_run_leaves_no_boss_behind() {
+        let mut world = test_world();
+        world.init_resource::<crate::sim::state::BossState>();
+        crate::sim::state::spawn_boss(&mut world);
+        assert!(
+            world
+                .query::<&crate::sim::state::Boss>()
+                .iter(&world)
+                .next()
+                .is_some()
+        );
+        crate::sim::state::start_run(&mut world);
+        assert!(
+            world
+                .query::<&crate::sim::state::Boss>()
+                .iter(&world)
+                .next()
+                .is_none(),
+            "a new run must not inherit the boss"
         );
     }
 

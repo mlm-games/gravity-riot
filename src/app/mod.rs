@@ -89,6 +89,7 @@ impl App {
         sim.world.insert_resource(state::Weapon::default());
         sim.world.insert_resource(state::SpawnRng::default());
         sim.world.insert_resource(state::Hazards::default());
+        sim.world.insert_resource(state::BossState::default());
         sim.world.insert_resource(state::PendingFlip::default());
         sim.world.insert_resource(Intents::default());
         sim.world.insert_resource(state::Pops::default());
