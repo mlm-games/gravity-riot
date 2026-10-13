@@ -71,6 +71,8 @@ pub struct SharedUi {
     pub revives_left: i32,
     pub hp: i32,
     pub slains: i32,
+    pub room: usize,
+    pub won: bool,
     pub gravity: GravityDir,
     pub flip_ready: bool,
     pub enemies_left: usize,
@@ -109,6 +111,8 @@ impl Default for SharedUi {
             revives_left: 1,
             hp: MAX_HP,
             slains: 0,
+            room: 0,
+            won: false,
             gravity: GravityDir::Down,
             flip_ready: true,
             enemies_left: 0,
@@ -135,6 +139,8 @@ pub fn sync_shared_ui(world: &mut World, ui: &mut SharedUi) {
     ui.revives_left = run.revives_left;
     ui.hp = run.hp;
     ui.slains = run.slains;
+    ui.room = run.room + 1;
+    ui.won = run.won;
     if let Some(gravity) = world.get_resource::<Gravity>() {
         ui.gravity = gravity.dir;
         ui.flip_ready = gravity.ready();

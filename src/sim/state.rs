@@ -9,6 +9,14 @@ pub const WORLD: [f32; 2] = [960.0, 540.0];
 pub const RUN_SECONDS: f32 = 60.0;
 pub const REVIVE_SECONDS: f32 = 15.0;
 
+/// A run is a climb: clear every enemy in a room to bank time and move up.
+/// Clearing the last one wins the run, so there is a finish line to chase
+/// rather than only a clock running down.
+pub const ROOMS: usize = 6;
+pub const ROOM_BONUS: f32 = 6.0;
+pub const ROOM_SCORE: i32 = 250;
+pub const ROOM_STEP: usize = 2;
+
 pub const PLAYER_R: f32 = 16.0;
 pub const PLAYER_SPEED: f32 = 300.0;
 pub const PLAYER_ACCEL: f32 = 2600.0;
@@ -110,6 +118,14 @@ pub struct RunState {
     pub hp: i32,
     pub invuln: f32,
     pub slains: i32,
+    pub room: usize,
+    pub won: bool,
+}
+
+impl RunState {
+    pub fn room_enemies(&self) -> usize {
+        (ENEMY_COUNT + self.room * ROOM_STEP).min(ENEMY_COUNT * 4)
+    }
 }
 
 impl Default for RunState {
@@ -129,6 +145,8 @@ impl Default for RunState {
             hp: MAX_HP,
             invuln: 0.0,
             slains: 0,
+            room: 0,
+            won: false,
         }
     }
 }
@@ -312,6 +330,7 @@ pub enum TransitionPhase {
 pub enum PendingAction {
     Start,
     Menu,
+    NextRoom,
 }
 
 pub const FILL_TIME: f32 = 0.22;
@@ -379,6 +398,7 @@ pub fn transition_system(world: &mut World) {
     match action {
         Some(PendingAction::Start) => start_run(world),
         Some(PendingAction::Menu) => to_menu(world),
+        Some(PendingAction::NextRoom) => next_room(world),
         None => {}
     }
 }
@@ -436,6 +456,8 @@ pub fn start_run(world: &mut World) {
         run.hp = MAX_HP;
         run.invuln = 0.0;
         run.slains = 0;
+        run.room = 0;
+        run.won = false;
     }
     *world.resource_mut::<Gravity>() = Gravity::default();
     world.resource_mut::<Pops>().list.clear();
@@ -515,6 +537,42 @@ fn apply_revive(world: &mut World) {
         player.grounded = false;
     }
     queue_sfx(world, SfxCue::Revive);
+}
+
+/// Bank the clear and open the next room, or end the run if that was the last.
+pub fn next_room(world: &mut World) {
+    let finished = {
+        let run = world.resource::<RunState>();
+        run.room + 1 >= ROOMS
+    };
+    {
+        let mut run = world.resource_mut::<RunState>();
+        run.room += 1;
+        run.score = run.score.saturating_add(ROOM_SCORE);
+        if finished {
+            run.won = true;
+        } else {
+            run.run_time_left += ROOM_BONUS;
+        }
+    }
+    if finished {
+        queue_sfx(world, SfxCue::Revive);
+        end_run(world);
+        return;
+    }
+    queue_sfx(world, SfxCue::Ui);
+    clear_enemies(world);
+    world.resource_mut::<Pops>().bursts.clear();
+    if let Some(entity) = player_entity(world) {
+        let field = *world.resource::<Field>();
+        let mut entity_mut = world.entity_mut(entity);
+        if let Some(mut player) = entity_mut.get_mut::<PlayerBody>() {
+            player.pos = Vec2::new(field.width * 0.5, field.height * 0.5);
+            player.vel = Vec2::ZERO;
+            player.grounded = false;
+        }
+    }
+    spawn_enemy_wave(world, world.resource::<RunState>().room_enemies());
 }
 
 fn deny_revive(world: &mut World) {

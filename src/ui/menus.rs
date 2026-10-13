@@ -41,10 +41,24 @@ pub fn compose_death(ui: &SharedUi, s: f32, sink: &Sink) -> View {
             .gap(Dp(10.0 * s))
             .align_items(AlignItems::CENTER),
     )
-    .child((
-        centered("SWARM CLAIMS YOU", 46.0, s),
+    .child(vec![
+        centered(
+            if ui.won {
+                "FLOORS CLEARED"
+            } else {
+                "SWARM CLAIMS YOU"
+            },
+            46.0,
+            s,
+        ),
         chip_row("SCORE", &ui.score.to_string(), GOLD, s),
         chip_row("SLAIN", &ui.slains.to_string(), CREAM, s),
+        chip_row(
+            "ROOM",
+            &format!("{}/{}", ui.room, crate::sim::state::ROOMS),
+            CREAM,
+            s,
+        ),
         chip_row("BEST", &ui.best.to_string(), CREAM, s),
         if ui.record {
             centered("NEW RECORD", 21.0, s)
@@ -53,7 +67,7 @@ pub fn compose_death(ui: &SharedUi, s: f32, sink: &Sink) -> View {
         },
         button(
             if ui.revive_pending {
-                "LOADING AD…"
+                "LOADING AD\u{2026}"
             } else {
                 "REVIVE (WATCH AD)"
             },
@@ -66,7 +80,7 @@ pub fn compose_death(ui: &SharedUi, s: f32, sink: &Sink) -> View {
         ),
         button("RETRY", CYAN, 25.0, s, UiAction::Retry, sink, false),
         button("MENU", CORAL, 20.0, s, UiAction::Menu, sink, false),
-    ));
+    ]);
     panel(s, content)
 }
 

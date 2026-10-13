@@ -19,6 +19,12 @@ pub fn compose(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
     .child((
         chip_view("SCORE", &ui.score.to_string(), GOLD, s),
         chip_view(
+            "ROOM",
+            &format!("{}/{}", ui.room, crate::sim::state::ROOMS),
+            GRAVITY,
+            s,
+        ),
+        chip_view(
             "TIME",
             &format!("{:02}", ui.time_left.ceil().max(0.0) as i32),
             CREAM,

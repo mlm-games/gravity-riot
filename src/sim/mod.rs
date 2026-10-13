@@ -31,6 +31,7 @@ pub fn build_schedule() -> Schedule {
             shots_system,
             cores_system,
             pops_system,
+            room_clear_system,
             keep_enemy_count,
             run_clock,
         )
@@ -479,8 +480,28 @@ fn despawn(world: &mut World, entity: Entity) {
     world.entity_mut(entity).despawn();
 }
 
+/// An empty room is a cleared room: bank it behind the wipe so the swap is
+/// hidden, and so it cannot fire twice in the same tick.
+fn room_clear_system(world: &mut World) {
+    if !world.resource::<RunState>().playing()
+        || world.resource::<crate::sim::state::Transition>().running()
+    {
+        return;
+    }
+    let live = world
+        .query_filtered::<Entity, With<EnemyBody>>()
+        .iter(world)
+        .count();
+    if live > 0 {
+        return;
+    }
+    crate::sim::state::begin(world, crate::sim::state::PendingAction::NextRoom);
+}
+
 fn keep_enemy_count(world: &mut World) {
-    if !world.resource::<RunState>().playing() {
+    if !world.resource::<RunState>().playing()
+        || world.resource::<crate::sim::state::Transition>().running()
+    {
         return;
     }
     world.init_resource::<SpawnRng>();
@@ -488,7 +509,10 @@ fn keep_enemy_count(world: &mut World) {
         .query_filtered::<Entity, With<EnemyBody>>()
         .iter(world)
         .count();
-    let missing = crate::sim::state::ENEMY_COUNT.saturating_sub(have);
+    let missing = world
+        .resource::<RunState>()
+        .room_enemies()
+        .saturating_sub(have);
     if missing == 0 {
         return;
     }
@@ -556,6 +580,7 @@ mod arena_tests {
         world.init_resource::<crate::sim::state::JumpLatch>();
         world.init_resource::<crate::sim::state::FireLatch>();
         world.init_resource::<Weapon>();
+        world.init_resource::<crate::sim::state::Transition>();
         world.init_resource::<crate::sim::state::SpawnRng>();
         world.init_resource::<PendingFlip>();
         world.init_resource::<Pops>();
@@ -961,6 +986,57 @@ mod arena_tests {
     }
 
     #[test]
+    fn clearing_a_room_banks_time_and_opens_a_harder_one() {
+        let mut world = test_world();
+        world.init_resource::<crate::sim::state::Transition>();
+        let first = world.resource::<RunState>().room_enemies();
+        for entity in entity_ids::<EnemyBody>(&mut world) {
+            despawn(&mut world, entity);
+        }
+        let before = world.resource::<RunState>().run_time_left;
+        run_arena(&mut world, 1.0 / 60.0, idle());
+        assert!(
+            world.resource::<crate::sim::state::Transition>().running(),
+            "an empty room should trigger the wipe"
+        );
+        for _ in 0..80 {
+            run_arena(&mut world, 1.0 / 60.0, idle());
+            crate::sim::state::transition_system(&mut world);
+        }
+        let run = world.resource::<RunState>();
+        assert_eq!(run.room, 1, "the run should have advanced a floor");
+        assert!(
+            run.run_time_left > before,
+            "a clear should bank time: {} vs {before}",
+            run.run_time_left
+        );
+        assert!(run.room_enemies() > first, "later rooms should be busier");
+    }
+
+    #[test]
+    fn clearing_the_last_room_wins_the_run() {
+        let mut world = test_world();
+        world.init_resource::<crate::sim::state::Transition>();
+        {
+            let mut run = world.resource_mut::<RunState>();
+            run.room = crate::sim::state::ROOMS - 1;
+        }
+        for entity in entity_ids::<EnemyBody>(&mut world) {
+            despawn(&mut world, entity);
+        }
+        for _ in 0..80 {
+            run_arena(&mut world, 1.0 / 60.0, idle());
+            crate::sim::state::transition_system(&mut world);
+        }
+        assert!(world.resource::<RunState>().won, "the run should be won");
+        assert_ne!(
+            world.resource::<RunState>().phase,
+            Phase::Playing,
+            "a win ends the run"
+        );
+    }
+
+    #[test]
     fn the_roster_covers_every_kind_and_keeps_them_distinct() {
         let mut rng = crate::sim::rng::Rng::new(99);
         let mut seen = std::collections::HashSet::new();
@@ -1012,17 +1088,28 @@ mod arena_tests {
     }
 
     #[test]
-    fn the_wave_is_topped_back_up_to_full_strength() {
+    fn a_wounded_room_is_topped_back_up_to_its_quota() {
         let mut world = test_world();
         for entity in entity_ids::<EnemyBody>(&mut world) {
             despawn(&mut world, entity);
         }
-        assert!(entity_ids::<EnemyBody>(&mut world).is_empty());
+        for _ in 0..2 {
+            world.spawn(EnemyBody {
+                pos: Vec2::new(200.0, 540.0 - crate::sim::state::ENEMY_R),
+                vel: Vec2::ZERO,
+                kind: crate::sim::state::EnemyKind::Grunt,
+            });
+        }
         run_arena(&mut world, 0.5, idle());
         assert_eq!(
             entity_ids::<EnemyBody>(&mut world).len(),
-            crate::sim::state::ENEMY_COUNT,
-            "the arena should restock itself"
+            world.resource::<RunState>().room_enemies(),
+            "a room that still has enemies should refill to its quota"
+        );
+        assert_eq!(
+            world.resource::<RunState>().room,
+            0,
+            "a room is only cleared when it is empty"
         );
     }
 }
