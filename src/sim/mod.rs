@@ -10,10 +10,11 @@ use glam::Vec2;
 use crate::sim::gravity::{Gravity, GravityDir};
 use crate::sim::rng::Rng;
 use crate::sim::state::{
-    BURST_LIFE, CORE_R, CORE_SPAWN_LIFE, CRUSH_SPEED, Core, ENEMY_FRICTION, ENEMY_R, ENEMY_SPEED,
-    EnemyBody, FlipLatch, GRAVITY_ACCEL, HURT_INVULN, InputState, JUMP_SPEED, LOOK_LERP,
-    PLAYER_ACCEL, PLAYER_FRICTION, PLAYER_R, PendingFlip, PlayerBody, Pops, RunState, SfxCue,
-    end_run, player_entity, queue_sfx,
+    BURST_LIFE, CORE_LIFE, CORE_R, CRUSH_SPEED, Core, ENEMY_FRICTION, ENEMY_R, ENEMY_SPEED,
+    EnemyBody, FIRE_COOLDOWN, FireLatch, FlipLatch, GRAVITY_ACCEL, HURT_INVULN, InputState,
+    JUMP_SPEED, JumpLatch, LOOK_LERP, PLAYER_ACCEL, PLAYER_FRICTION, PLAYER_R, PLAYER_SPEED,
+    POP_LIFE, PendingFlip, PlayerBody, Pops, RunState, SHOT_KICK, SHOT_LIFE, SHOT_PULL, SHOT_R,
+    SHOT_SPEED, SfxCue, Shot, SpawnRng, Weapon, end_run, player_entity, queue_sfx,
 };
 
 pub fn build_schedule() -> Schedule {
@@ -22,10 +23,12 @@ pub fn build_schedule() -> Schedule {
         (
             flip_system,
             player_system,
+            fire_system,
             enemy_system,
             gravity_system,
             integrate_system,
             walls_system,
+            shots_system,
             cores_system,
             pops_system,
             keep_enemy_count,
@@ -42,7 +45,7 @@ fn flip_system(world: &mut World) {
     }
     let input = *world.resource::<InputState>();
     let tap = *world.resource::<PendingFlip>();
-    let keyed = input.consume_flips();
+    let keyed = input.rotation_edges();
     let pressed = (keyed.0 || tap.cw, keyed.1 || tap.ccw);
     {
         let mut latch = world.resource_mut::<FlipLatch>();
@@ -101,6 +104,8 @@ fn player_system(world: &mut World) {
     let tangent = gravity.floor_tangent();
     let input = *world.resource::<InputState>();
     let jump = input.jump;
+    let jump_pressed = jump && !world.resource::<JumpLatch>().held;
+    world.resource_mut::<JumpLatch>().held = jump;
     let axis = input.dir.dot(tangent);
     let Some(entity) = player_entity(world) else {
         return;
@@ -110,13 +115,17 @@ fn player_system(world: &mut World) {
         return;
     };
     player.vel += tangent * (axis * PLAYER_ACCEL * dt);
-    if jump && player.grounded {
+    if jump_pressed && player.grounded {
         let along_gravity = player.vel.dot(gravity.unit());
         player.vel -= gravity.unit() * along_gravity;
         player.vel += gravity.floor_normal() * JUMP_SPEED;
         player.grounded = false;
     }
     player.vel = damp_tangential(player.vel, gravity.unit(), PLAYER_FRICTION, dt);
+    let along_tangent = player.vel.dot(tangent);
+    if along_tangent.abs() > PLAYER_SPEED {
+        player.vel += tangent * (PLAYER_SPEED * along_tangent.signum() - along_tangent);
+    }
     let target = tangent * axis;
     let blend = (1.0 - (-LOOK_LERP * dt).exp()).clamp(0.0, 1.0);
     player.look = player.look.lerp(target, blend);
@@ -135,7 +144,8 @@ fn enemy_system(world: &mut World) {
     for mut enemy in world.query::<&mut EnemyBody>().iter_mut(world) {
         let to_player = anchor - enemy.pos;
         let along = to_player.dot(tangent).clamp(-1.0, 1.0);
-        enemy.vel += tangent * (along * ENEMY_SPEED * 6.0 * dt);
+        let push = along * ENEMY_SPEED * 6.0 * dt;
+        enemy.vel += tangent * push;
         enemy.vel = damp_tangential(enemy.vel, gravity.unit(), ENEMY_FRICTION, dt);
     }
 }
@@ -186,6 +196,111 @@ fn integrate_system(world: &mut World) {
     }
 }
 
+/// A bolt leaves along the floor, then keeps falling. Flipping gravity while it
+/// is in flight is how you bend its path onto a target, which is the whole
+/// reason the weapon exists.
+fn fire_system(world: &mut World) {
+    if !world.resource::<RunState>().playing() {
+        return;
+    }
+    let dt = world.resource::<repame_sim::SimTime>().delta_secs;
+    let fire = world.resource::<InputState>().fire;
+    let pressed = fire && !world.resource::<FireLatch>().held;
+    world.resource_mut::<FireLatch>().held = fire;
+    let cooled = {
+        let mut weapon = world.resource_mut::<Weapon>();
+        weapon.cooldown = (weapon.cooldown - dt).max(0.0);
+        weapon.cooldown <= 0.0
+    };
+    if !pressed || !cooled {
+        return;
+    }
+    let gravity = gravity_dir(world);
+    let tangent = gravity.floor_tangent();
+    let Some(entity) = player_entity(world) else {
+        return;
+    };
+    let (pos, look, vel) = {
+        let Some(player) = world.get::<PlayerBody>(entity) else {
+            return;
+        };
+        (player.pos, player.look, player.vel)
+    };
+    let facing = if tangent.dot(look) < 0.0 { -1.0 } else { 1.0 };
+    world.resource_mut::<Weapon>().cooldown = FIRE_COOLDOWN;
+    world.spawn(Shot {
+        pos: pos + tangent * (facing * (PLAYER_R + SHOT_R)),
+        vel: tangent * (facing * SHOT_SPEED) + vel * SHOT_KICK,
+        life: SHOT_LIFE,
+    });
+    queue_sfx(world, SfxCue::Shoot);
+}
+
+fn shots_system(world: &mut World) {
+    if !world.resource::<RunState>().playing() {
+        return;
+    }
+    let dt = world.resource::<repame_sim::SimTime>().delta_secs;
+    let pull = gravity_dir(world).unit() * (GRAVITY_ACCEL * SHOT_PULL * dt);
+    let field = *world.resource::<crate::sim::state::Field>();
+    let spent: Vec<Entity> = world
+        .query::<(Entity, &Shot)>()
+        .iter(world)
+        .filter(|(_, shot)| {
+            shot.life - dt <= 0.0
+                || shot.pos.x < -SHOT_R
+                || shot.pos.y < -SHOT_R
+                || shot.pos.x > field.width + SHOT_R
+                || shot.pos.y > field.height + SHOT_R
+        })
+        .map(|(entity, _)| entity)
+        .collect();
+    for entity in &spent {
+        let at = world.get::<Shot>(*entity).map(|s| s.pos);
+        if let Some(at) = at {
+            world.resource_mut::<Pops>().bursts.push((at, BURST_LIFE));
+        }
+        despawn(world, *entity);
+    }
+
+    for mut shot in world.query::<&mut Shot>().iter_mut(world) {
+        shot.vel += pull;
+        let step = shot.vel * dt;
+        shot.pos += step;
+        shot.life -= dt;
+    }
+
+    let hits: Vec<(Entity, Entity, Vec2)> = {
+        let bolts: Vec<(Entity, Vec2)> = world
+            .query::<(Entity, &Shot)>()
+            .iter(world)
+            .map(|(entity, shot)| (entity, shot.pos))
+            .collect();
+        let mut hits = Vec::new();
+        for (bolt, at) in bolts {
+            for (id, enemy) in world.query::<(Entity, &EnemyBody)>().iter(world) {
+                if at.distance(enemy.pos) <= SHOT_R + ENEMY_R {
+                    hits.push((bolt, id, at));
+                    break;
+                }
+            }
+        }
+        hits
+    };
+
+    for (bolt, enemy, at) in &hits {
+        despawn(world, *bolt);
+        despawn(world, *enemy);
+        world.resource_mut::<Pops>().bursts.push((*at, BURST_LIFE));
+        let mut run = world.resource_mut::<RunState>();
+        run.score = run.score.saturating_add(75);
+        run.slains = run.slains.saturating_add(1);
+    }
+    if !hits.is_empty() {
+        queue_sfx(world, SfxCue::Crush);
+    }
+}
+
 fn walls_system(world: &mut World) {
     if !world.resource::<RunState>().playing() {
         return;
@@ -208,8 +323,9 @@ fn walls_system(world: &mut World) {
         }
     }
 
-    let mut crushed = Vec::new();
-    for mut enemy in world.query::<&mut EnemyBody>().iter_mut(world) {
+    let mut crushed: Vec<Entity> = Vec::new();
+    let mut crush_sites: Vec<Vec2> = Vec::new();
+    for (entity, mut enemy) in world.query::<(Entity, &mut EnemyBody)>().iter_mut(world) {
         let before = enemy.pos;
         enemy.pos = field.clamp_inside(enemy.pos, ENEMY_R);
         let delta = enemy.pos - before;
@@ -219,31 +335,23 @@ fn walls_system(world: &mut World) {
         let impact = enemy.vel.dot(pull);
         enemy.vel -= pull * impact;
         if impact > CRUSH_SPEED {
-            crushed.push(enemy.pos);
+            crushed.push(entity);
+            crush_sites.push(enemy.pos);
         }
     }
-    let survivors = entity_ids::<EnemyBody>(world);
-    let doomed: Vec<Entity> = survivors
-        .into_iter()
-        .filter(|entity| {
-            world
-                .get::<EnemyBody>(*entity)
-                .is_some_and(|e| crushed.iter().any(|at| e.pos.distance(*at) < 0.5))
-        })
-        .collect();
-    for entity in doomed {
-        despawn(world, entity);
+    for entity in &crushed {
+        despawn(world, *entity);
     }
     if !crushed.is_empty() {
         let count = crushed.len() as i32;
-        for at in &crushed {
+        for at in &crush_sites {
             world.spawn(Core { pos: *at, age: 0.0 });
             world.resource_mut::<Pops>().bursts.push((*at, BURST_LIFE));
         }
         {
             let mut run = world.resource_mut::<RunState>();
-            run.score += 100 * count;
-            run.slains += count as usize as i32;
+            run.score = run.score.saturating_add(100 * count);
+            run.slains = run.slains.saturating_add(count);
         }
         queue_sfx(world, SfxCue::Crush);
     }
@@ -255,18 +363,13 @@ fn touch_damage(world: &mut World) {
     let Some(entity) = player_entity(world) else {
         return;
     };
-    let player_pos = world.get::<PlayerBody>(entity).map(|p| p.pos);
-    let Some(player_pos) = player_pos else {
+    let Some(player_pos) = world.get::<PlayerBody>(entity).map(|p| p.pos) else {
         return;
     };
     let touching = world
-        .query_filtered::<Entity, With<EnemyBody>>()
+        .query::<&EnemyBody>()
         .iter(world)
-        .any(|e| {
-            world
-                .get::<EnemyBody>(e)
-                .is_some_and(|e| e.pos.distance(player_pos) <= PLAYER_R + ENEMY_R)
-        });
+        .any(|e| e.pos.distance(player_pos) <= PLAYER_R + ENEMY_R);
     if !touching {
         return;
     }
@@ -276,7 +379,7 @@ fn touch_damage(world: &mut World) {
             return;
         }
         run.invuln = HURT_INVULN;
-        run.score = (run.score - 50).max(0);
+        run.score = run.score.saturating_sub(50).max(0);
         run.hp -= 1;
         run.hp
     };
@@ -305,11 +408,9 @@ fn cores_system(world: &mut World) {
         .collect();
     for entity in collected {
         if let Some(core) = world.get::<Core>(entity).copied() {
-            world
-                .resource_mut::<Pops>()
-                .list
-                .push((core.pos, CORE_SPAWN_LIFE));
-            world.resource_mut::<RunState>().score += 25;
+            world.resource_mut::<Pops>().list.push((core.pos, POP_LIFE));
+            world.resource_mut::<RunState>().score =
+                world.resource::<RunState>().score.saturating_add(25);
             queue_sfx(world, SfxCue::Pickup);
         }
         despawn(world, entity);
@@ -317,7 +418,7 @@ fn cores_system(world: &mut World) {
     let stale: Vec<Entity> = world
         .query::<(Entity, &Core)>()
         .iter(world)
-        .filter(|(_, core)| core.age > 30.0)
+        .filter(|(_, core)| core.age > CORE_LIFE)
         .map(|(entity, _)| entity)
         .collect();
     for entity in stale {
@@ -381,14 +482,24 @@ fn keep_enemy_count(world: &mut World) {
     if !world.resource::<RunState>().playing() {
         return;
     }
-    let missing =
-        crate::sim::state::ENEMY_COUNT.saturating_sub(entity_ids::<EnemyBody>(world).len());
+    world.init_resource::<SpawnRng>();
+    let have = world
+        .query_filtered::<Entity, With<EnemyBody>>()
+        .iter(world)
+        .count();
+    let missing = crate::sim::state::ENEMY_COUNT.saturating_sub(have);
     if missing == 0 {
         return;
     }
-    let mut rng = Rng::new(0x5EED_9999 ^ world.resource::<RunState>().score as u64);
     let field = *world.resource::<crate::sim::state::Field>();
     for _ in 0..missing {
+        let mut rng = {
+            let mut spawner = world.resource_mut::<SpawnRng>();
+            spawner.counter = spawner.counter.wrapping_add(1);
+            let seed = 0x5EED_9999 ^ spawner.counter.wrapping_mul(0x9E37_79B9);
+            spawner.rng.reseed(seed);
+            spawner.rng.clone()
+        };
         let spot = free_enemy_spot(&mut rng, world, field.width, field.height);
         world.spawn(EnemyBody {
             pos: spot,
@@ -440,6 +551,10 @@ mod arena_tests {
         world.init_resource::<Intents>();
         world.init_resource::<InputState>();
         world.init_resource::<FlipLatch>();
+        world.init_resource::<crate::sim::state::JumpLatch>();
+        world.init_resource::<crate::sim::state::FireLatch>();
+        world.init_resource::<Weapon>();
+        world.init_resource::<crate::sim::state::SpawnRng>();
         world.init_resource::<PendingFlip>();
         world.init_resource::<Pops>();
         world.insert_resource(Gravity::default());
@@ -724,6 +839,120 @@ mod arena_tests {
         run_arena(&mut world, 0.05, idle());
         assert_eq!(world.resource::<RunState>().hp, 0);
         assert_ne!(world.resource::<RunState>().phase, Phase::Playing);
+    }
+
+    #[test]
+    fn firing_spawns_a_bolt_that_travels() {
+        let mut world = test_world();
+        place_player(&mut world, Vec2::new(120.0, 500.0));
+        run_arena(
+            &mut world,
+            1.0 / 60.0,
+            InputState {
+                fire: true,
+                ..idle()
+            },
+        );
+        assert_eq!(
+            world.query::<&Shot>().iter(&world).count(),
+            1,
+            "a fresh press should launch exactly one bolt"
+        );
+        let start = {
+            let mut q = world.query::<&Shot>();
+            q.iter(&world).next().expect("bolt").pos
+        };
+        run_arena(&mut world, 0.1, idle());
+        let end = {
+            let mut q = world.query::<&Shot>();
+            q.iter(&world).next().expect("bolt").pos
+        };
+        assert!(
+            end.distance(start) > 10.0,
+            "the bolt should travel, moved {}",
+            end.distance(start)
+        );
+    }
+
+    #[test]
+    fn holding_fire_does_not_empty_the_magazine() {
+        let mut world = test_world();
+        place_player(&mut world, Vec2::new(120.0, 500.0));
+        let held = InputState {
+            fire: true,
+            ..idle()
+        };
+        run_arena(&mut world, 1.0 / 60.0, held);
+        let first = world.query::<&Shot>().iter(&world).count();
+        for _ in 0..20 {
+            run_arena(&mut world, 0.1, held);
+        }
+        let live = world.query::<&Shot>().iter(&world).count();
+        assert!(
+            live <= first + 1,
+            "a held key is one trigger pull, not a stream: {first} then {live}"
+        );
+    }
+
+    #[test]
+    fn a_bolt_kills_what_it_hits_and_scores() {
+        let mut world = test_world();
+        world.init_resource::<Weapon>();
+        world.init_resource::<FireLatch>();
+        for entity in entity_ids::<EnemyBody>(&mut world) {
+            despawn(&mut world, entity);
+        }
+        let enemy = world
+            .spawn(EnemyBody {
+                pos: Vec2::new(280.0, 500.0),
+                vel: Vec2::ZERO,
+            })
+            .id();
+        place_player(&mut world, Vec2::new(120.0, 500.0));
+        let before = world.resource::<RunState>().score;
+        run_arena(
+            &mut world,
+            1.0 / 60.0,
+            InputState {
+                fire: true,
+                dir: Vec2::new(1.0, 0.0),
+                ..idle()
+            },
+        );
+        for _ in 0..30 {
+            run_arena(&mut world, 1.0 / 60.0, idle());
+        }
+        assert!(
+            world.get::<EnemyBody>(enemy).is_none(),
+            "the bolt should have connected"
+        );
+        assert!(world.resource::<RunState>().score > before);
+    }
+
+    #[test]
+    fn gravity_bends_a_bolt_in_flight() {
+        let mut world = test_world();
+        place_player(&mut world, Vec2::new(120.0, 500.0));
+        world.spawn(Shot {
+            pos: Vec2::new(300.0, 300.0),
+            vel: Vec2::new(300.0, 0.0),
+            life: 5.0,
+        });
+        let straight = {
+            let mut q = world.query::<&Shot>();
+            q.iter(&world).next().expect("bolt").vel
+        };
+        for _ in 0..20 {
+            run_arena(&mut world, 1.0 / 60.0, idle());
+        }
+        let bent = {
+            let mut q = world.query::<&Shot>();
+            q.iter(&world).next().expect("bolt").vel
+        };
+        assert!(
+            bent.y < straight.y - 1.0,
+            "the bolt should sag toward the floor: {straight} -> {bent}"
+        );
     }
 
     #[test]

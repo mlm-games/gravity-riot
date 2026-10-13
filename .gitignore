@@ -1,3 +1,5 @@
 /target/
 /dist/
 *.log
+/tools/art-gen/target/
+/tools/art-gen/Cargo.lock

@@ -86,11 +86,11 @@ impl PlatformHost {
         self.ad_open
             || !self.audio_enabled
             || self.host_paused
-            || BACKGROUNDED.load(Ordering::Relaxed)
+            || super::platform::is_backgrounded()
     }
 
     pub fn suspends_gameplay(&self) -> bool {
-        self.ad_open || self.host_paused
+        self.ad_open || self.host_paused || is_backgrounded()
     }
 
     pub fn update(&mut self, world: &mut World, dt: f32, frame_ready: bool) {
@@ -198,7 +198,7 @@ impl PlatformHost {
             PlatformEvent::AdClosed(BreakKind::Rewarded)
                 if running == Some(BreakKind::Rewarded) =>
             {
-                self.ad_open = false;
+                self.finish_break(world);
             }
             PlatformEvent::AdClosed(kind) if running == Some(kind) => self.finish_break(world),
             PlatformEvent::AdFailed(kind) if running == Some(kind) => self.finish_break(world),
@@ -327,6 +327,10 @@ pub fn watch_foreground() {
 }
 
 static BACKGROUNDED: AtomicBool = AtomicBool::new(false);
+
+pub fn is_backgrounded() -> bool {
+    BACKGROUNDED.load(Ordering::Relaxed)
+}
 
 fn bridge_label(bridge: &Bridge) -> String {
     let id = bridge

@@ -8,7 +8,7 @@ const APP: &str = "gravity_riot.json";
 
 pub const CLOUD_KEY: &str = "gravity_riot_save";
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct SaveData {
     #[serde(default)]
     pub best_score: i32,
@@ -59,16 +59,19 @@ impl SaveGame {
         if !cloud.is_object() {
             return false;
         }
-        let before = serde_json::to_string(&self.data).unwrap_or_default();
+        let before = self.data.clone();
         if let Some(best) = cloud.get("best_score").and_then(|v| v.as_i64())
             && best > self.data.best_score as i64
         {
             self.data.best_score = best as i32;
         }
-        if let Some(muted) = cloud.get("muted").and_then(|v| v.as_bool()) {
+        if let Some(muted) = cloud.get("muted").and_then(|v| v.as_bool())
+            && muted != self.data.muted
+            && !self.cloud_dirty
+        {
             self.data.muted = muted;
         }
-        let changed = serde_json::to_string(&self.data).unwrap_or_default() != before;
+        let changed = self.data != before;
         if changed {
             self.save_data();
         }

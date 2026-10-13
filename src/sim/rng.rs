@@ -17,6 +17,10 @@ impl Rng {
         Self(SmallRng::seed_from_u64(seed))
     }
 
+    pub fn reseed(&mut self, seed: u64) {
+        self.0 = SmallRng::seed_from_u64(seed);
+    }
+
     pub fn randf(&mut self) -> f32 {
         self.0.random::<f32>()
     }

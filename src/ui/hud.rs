@@ -10,6 +10,7 @@ pub fn compose(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
         return Spacer();
     }
     let cluster_w = 3.0 * ICON_BUTTON + 2.0 * 12.0 + 24.0;
+    let _ = cluster_w;
     let chips = Row(
         rect(vp, s, [0.0, 0.0, 1.0, 0.0], [20.0, 10.0, -cluster_w, 0.0])
             .gap(Dp(10.0 * s))
@@ -47,6 +48,7 @@ pub fn compose(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
             sink,
             !ui.flip_ready,
         ),
+        fire_button("shoot", "FIRE", s, sink),
         flip_button(
             "rotate_right",
             "FLIP CW",
@@ -78,6 +80,12 @@ pub fn compose(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
     ZStack(Modifier::new().fill_max_size()).child(vec![chips, cluster, flip_pad])
 }
 
+fn lock_push(sink: &Sink, action: UiAction) {
+    sink.lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .push(action);
+}
+
 fn flip_button(
     glyph: &str,
     caption: &str,
@@ -92,7 +100,7 @@ fn flip_button(
     } else {
         m = m.on_click({
             let sink = sink.clone();
-            move || sink.lock().unwrap().push(action)
+            move || lock_push(&sink, action)
         });
     }
     RBox(m).child(
@@ -104,6 +112,24 @@ fn flip_button(
         .child((
             icon(glyph, 30.0, s),
             label(Modifier::new(), caption, 15.0, CREAM, s),
+        )),
+    )
+}
+
+fn fire_button(glyph: &str, caption: &str, s: f32, sink: &Sink) -> View {
+    let m = chunky(GOLD, 20.0, 9.0, s).on_click({
+        let sink = sink.clone();
+        move || lock_push(&sink, UiAction::Fire)
+    });
+    RBox(m).child(
+        Column(
+            Modifier::new()
+                .gap(Dp(2.0 * s))
+                .align_items(AlignItems::CENTER),
+        )
+        .child((
+            icon(glyph, 30.0, s),
+            label(Modifier::new(), caption, 15.0, INK, s),
         )),
     )
 }

@@ -56,10 +56,12 @@ pub struct App {
     audio: AudioDirector,
     held: HashSet<PhysicalKey>,
     viewport_dp: [f32; 2],
+    ready_announced: bool,
 }
 
 impl App {
     pub fn new() -> Self {
+        platform::watch_foreground();
         Self::with_host(PlatformHost::offline())
     }
 
@@ -82,6 +84,10 @@ impl App {
         });
         sim.world.insert_resource(state::InputState::default());
         sim.world.insert_resource(state::FlipLatch::default());
+        sim.world.insert_resource(state::JumpLatch::default());
+        sim.world.insert_resource(state::FireLatch::default());
+        sim.world.insert_resource(state::Weapon::default());
+        sim.world.insert_resource(state::SpawnRng::default());
         sim.world.insert_resource(state::PendingFlip::default());
         sim.world.insert_resource(Intents::default());
         sim.world.insert_resource(state::Pops::default());
@@ -108,17 +114,21 @@ impl App {
             audio: AudioDirector::new(muted),
             held: HashSet::new(),
             viewport_dp: state::WORLD,
+            ready_announced: false,
         }
     }
 
     pub fn view(&mut self, sched: &mut Scheduler, ctx: &RenderContext, dt: Duration) -> View {
         request_frame();
-        install_game_shortcuts(
-            &self.shortcut_edges,
-            SHORTCUT_PAUSE,
-            SHORTCUT_RESTART,
-            SHORTCUT_CONFIRM,
-        );
+        static SHORTCUTS: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+        SHORTCUTS.get_or_init(|| {
+            install_game_shortcuts(
+                &self.shortcut_edges,
+                SHORTCUT_PAUSE,
+                SHORTCUT_RESTART,
+                SHORTCUT_CONFIRM,
+            );
+        });
         self.staging.borrow_mut().feed_polled(sched);
         self.held = self.staging.borrow().held.clone();
         self.viewport_dp = prepare_viewport(sched);
@@ -131,11 +141,20 @@ impl App {
         self.feed_input();
         self.platform
             .update(&mut self.sim.world, dt.as_secs_f32(), true);
+        if !self.ready_announced {
+            self.ready_announced = true;
+            self.sim
+                .world
+                .resource_mut::<sim_platform::Platform>()
+                .loading_finished();
+        }
         if !self.platform.suspends_gameplay() {
             for action in drain_actions(&mut self.sim.world) {
                 self.apply_action(action);
             }
             apply_intents(&mut self.sim.world);
+        } else {
+            drain_actions(&mut self.sim.world);
         }
         let steps = self.advance(dt);
         self.rigs.tick(steps);
@@ -172,6 +191,7 @@ impl App {
             self.ui.touch.borrow_mut().release();
         }
         let jump = self.key(PhysicalKey::Space);
+        let fire = self.key(PhysicalKey::KeyF) || self.key(PhysicalKey::KeyJ);
         let rotate_cw = self.key(PhysicalKey::KeyE) || self.key(PhysicalKey::KeyX);
         let rotate_ccw = self.key(PhysicalKey::KeyQ) || self.key(PhysicalKey::KeyZ);
         let digits = [
@@ -188,6 +208,7 @@ impl App {
             let mut input = self.sim.world.resource_mut::<state::InputState>();
             input.dir = dir;
             input.jump = jump;
+            input.fire = fire;
             input.rotate_cw = rotate_cw;
             input.rotate_ccw = rotate_ccw;
             input.set_gravity = set_gravity;
@@ -213,6 +234,10 @@ impl App {
             }
             return;
         }
+        if let UiAction::Fire = action {
+            self.sim.world.resource_mut::<state::InputState>().fire = true;
+            return;
+        }
         let mut intents = self.sim.world.resource_mut::<Intents>();
         match action {
             UiAction::Play => intents.play = true,
@@ -221,7 +246,7 @@ impl App {
             UiAction::Menu => intents.menu = true,
             UiAction::Pause => intents.toggle_pause = true,
             UiAction::Mute => intents.toggle_mute = true,
-            UiAction::FlipCw | UiAction::FlipCcw => {}
+            UiAction::FlipCw | UiAction::FlipCcw | UiAction::Fire => {}
         }
     }
 

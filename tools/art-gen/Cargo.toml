@@ -1,0 +1,20 @@
+[package]
+name = "art-gen"
+version = "0.1.0"
+edition = "2024"
+description = "Generates the gravity-riot actor rigs into assets/rigs as .ren and .renb."
+publish = false
+
+[workspace]
+
+[dependencies]
+glam = "0.33"
+anyhow = "1"
+renamite-animation = { path = "../../../../../Repos/renamite/crates/renamite-animation" }
+
+renamite-io-ren = { path = "../../../../../Repos/renamite/crates/renamite-io-ren", features = ["binary"] }
+renamite-model = { path = "../../../../../Repos/renamite/crates/renamite-model" }
+
+[lints.clippy]
+too_many_arguments = "allow"
+type_complexity = "allow"

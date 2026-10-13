@@ -28,9 +28,28 @@ pub const ENEMY_COUNT: usize = 5;
 pub const ENEMY_SPAWN_MARGIN: f32 = 64.0;
 pub const CRUSH_SPEED: f32 = 430.0;
 
+pub const SHOT_R: f32 = 7.0;
+pub const SHOT_SPEED: f32 = 620.0;
+pub const SHOT_LIFE: f32 = 2.4;
+pub const FIRE_COOLDOWN: f32 = 0.22;
+pub const SHOT_PULL: f32 = 0.55;
+pub const SHOT_KICK: f32 = 0.4;
+
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Shot {
+    pub pos: Vec2,
+    pub vel: Vec2,
+    pub life: f32,
+}
+
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct Weapon {
+    pub cooldown: f32,
+}
+
 pub const CORE_R: f32 = 9.0;
 pub const CORE_SPAWN_LIFE: f32 = 0.26;
-pub const SPAWN_MARGIN: f32 = 48.0;
+pub const CORE_LIFE: f32 = 30.0;
 pub const POP_LIFE: f32 = 0.7;
 pub const BURST_LIFE: f32 = 0.32;
 pub const LOOK_LERP: f32 = 14.0;
@@ -152,6 +171,7 @@ pub struct Core {
 pub struct InputState {
     pub dir: Vec2,
     pub jump: bool,
+    pub fire: bool,
     pub rotate_cw: bool,
     pub rotate_ccw: bool,
     pub set_gravity: Option<GravityDir>,
@@ -164,6 +184,31 @@ pub struct FlipLatch {
 }
 
 #[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct JumpLatch {
+    pub held: bool,
+}
+
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct FireLatch {
+    pub held: bool,
+}
+
+#[derive(Resource, Clone, Debug)]
+pub struct SpawnRng {
+    pub rng: crate::sim::rng::Rng,
+    pub counter: u64,
+}
+
+impl Default for SpawnRng {
+    fn default() -> Self {
+        Self {
+            rng: crate::sim::rng::Rng::new(0x5EED_1234),
+            counter: 0,
+        }
+    }
+}
+
+#[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct PendingFlip {
     pub cw: bool,
     pub ccw: bool,
@@ -171,11 +216,17 @@ pub struct PendingFlip {
 }
 
 impl InputState {
-    pub fn consume_flips(&self) -> (bool, bool) {
-        (
-            self.rotate_cw || self.set_gravity.is_some(),
-            self.rotate_ccw || self.set_gravity.is_some(),
-        )
+    pub fn rotation_edges(&self) -> (bool, bool) {
+        (self.rotate_cw, self.rotate_ccw)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.dir == glam::Vec2::ZERO
+            && !self.jump
+            && !self.fire
+            && !self.rotate_cw
+            && !self.rotate_ccw
+            && self.set_gravity.is_none()
     }
 }
 
@@ -280,6 +331,12 @@ pub struct Intents {
     pub toggle_mute: bool,
 }
 
+impl Intents {
+    pub fn is_empty(self) -> bool {
+        self == Self::default()
+    }
+}
+
 #[derive(Resource, Clone, Debug, Default)]
 pub struct Pops {
     pub list: Vec<(Vec2, f32)>,
@@ -300,6 +357,7 @@ pub enum SfxCue {
     Flip,
     Crush,
     Hurt,
+    Shoot,
 }
 
 pub fn start_run(world: &mut World) {
@@ -346,7 +404,7 @@ pub fn end_run(world: &mut World) {
         .commercial_break(PLACEMENT_GAME_OVER);
     let mut run = world.resource_mut::<RunState>();
     run.phase = Phase::Break(BreakThen::GameOver);
-    run.break_t = super::platform::BREAK_TIMEOUT;
+    run.break_t = crate::sim::platform::BreakKind::Interstitial.timeout();
 }
 
 pub fn request_revive(world: &mut World) {
@@ -367,7 +425,7 @@ pub fn request_revive(world: &mut World) {
     let mut run = world.resource_mut::<RunState>();
     run.revive_pending = true;
     run.phase = Phase::Break(BreakThen::Revive);
-    run.break_t = super::platform::REWARD_TIMEOUT;
+    run.break_t = crate::sim::platform::BreakKind::Rewarded.timeout();
 }
 
 fn apply_revive(world: &mut World) {
@@ -386,8 +444,10 @@ fn apply_revive(world: &mut World) {
     *world.resource_mut::<Gravity>() = Gravity::default();
     if let Some(entity) = player_entity(world) {
         let field = *world.resource::<Field>();
-        let mut body = world.entity_mut(entity);
-        let mut player = body.get_mut::<PlayerBody>().expect("player");
+        let mut entity_mut = world.entity_mut(entity);
+        let Some(mut player) = entity_mut.get_mut::<PlayerBody>() else {
+            return;
+        };
         player.pos = Vec2::new(field.width * 0.5, field.height * 0.5);
         player.vel = Vec2::ZERO;
         player.grounded = false;
@@ -426,7 +486,7 @@ fn to_death_panel(world: &mut World) {
 
 pub fn apply_intents(world: &mut World) {
     let intents = *world.resource::<Intents>();
-    if intents == Intents::default() {
+    if intents.is_empty() {
         return;
     }
     *world.resource_mut::<Intents>() = Intents::default();
@@ -475,10 +535,16 @@ pub fn clear_actors(world: &mut World) {
     for entity in marked_entities::<Core>(world) {
         world.entity_mut(entity).despawn();
     }
+    for entity in marked_entities::<Shot>(world) {
+        world.entity_mut(entity).despawn();
+    }
 }
 
 fn clear_enemies(world: &mut World) {
     for entity in marked_entities::<EnemyBody>(world) {
+        world.entity_mut(entity).despawn();
+    }
+    for entity in marked_entities::<Shot>(world) {
         world.entity_mut(entity).despawn();
     }
 }
@@ -500,12 +566,17 @@ pub fn spawn_world(world: &mut World) {
 }
 
 pub fn spawn_enemy_wave(world: &mut World, count: usize) {
-    let mut rng = crate::sim::rng::Rng::new(
-        0x5EED_1234 ^ world.resource::<RunState>().score as u64 ^ 0x9E37_79B9,
-    );
+    world.init_resource::<SpawnRng>();
     let field = *world.resource::<Field>();
     for _ in 0..count {
-        let pos = free_spot(&mut rng, world, field.width, field.height);
+        let mut rng = {
+            let mut spawner = world.resource_mut::<SpawnRng>();
+            spawner.counter = spawner.counter.wrapping_add(1);
+            let seed = 0x5EED_1234 ^ spawner.counter.wrapping_mul(0x9E37_79B9);
+            spawner.rng.reseed(seed);
+            spawner.rng.clone()
+        };
+        let pos = free_spot_raw(&mut rng, world, field.width, field.height);
         world.spawn(EnemyBody {
             pos,
             vel: Vec2::ZERO,
@@ -521,7 +592,7 @@ pub fn core_entities(world: &mut World) -> Vec<Entity> {
     marked_entities::<Core>(world)
 }
 
-fn free_spot(rng: &mut crate::sim::rng::Rng, world: &mut World, fw: f32, fh: f32) -> Vec2 {
+fn free_spot_raw(rng: &mut crate::sim::rng::Rng, world: &mut World, fw: f32, fh: f32) -> Vec2 {
     let mut taken = world
         .query::<&EnemyBody>()
         .iter(world)

@@ -5,7 +5,7 @@ use repose_ui::{Box as RBox, Column, ViewExt as _};
 use super::palette::*;
 use super::{SharedUi, Sink, UiAction};
 
-pub fn compose_main(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
+pub fn compose_main(ui: &SharedUi, s: f32, sink: &Sink) -> View {
     let content = Column(
         Modifier::new()
             .gap(Dp(10.0 * s))
@@ -14,6 +14,11 @@ pub fn compose_main(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
     .child((
         centered("GRAVITY RIOT", 62.0, s),
         centered("FLIP THE FLOOR. CRUSH THE SWARM.", 18.0, s),
+        centered(
+            "A/D MOVE · SPACE JUMP · F FIRE · Q/E FLIP · 1-4 PULL",
+            15.0,
+            s,
+        ),
         chip_row("BEST", &ui.best.to_string(), GOLD, s),
         button("PLAY", GOLD, 34.0, s, UiAction::Play, sink, false),
         button(
@@ -26,10 +31,10 @@ pub fn compose_main(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
             false,
         ),
     ));
-    panel(vp, s, content)
+    panel(s, content)
 }
 
-pub fn compose_death(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
+pub fn compose_death(ui: &SharedUi, s: f32, sink: &Sink) -> View {
     let can_revive = ui.revives_left > 0 && !ui.revive_pending;
     let content = Column(
         Modifier::new()
@@ -62,10 +67,10 @@ pub fn compose_death(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
         button("RETRY", CYAN, 25.0, s, UiAction::Retry, sink, false),
         button("MENU", CORAL, 20.0, s, UiAction::Menu, sink, false),
     ));
-    panel(vp, s, content)
+    panel(s, content)
 }
 
-pub fn compose_pause(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
+pub fn compose_pause(ui: &SharedUi, s: f32, sink: &Sink) -> View {
     let content = Column(
         Modifier::new()
             .gap(Dp(10.0 * s))
@@ -77,10 +82,10 @@ pub fn compose_pause(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
         button("RESUME", GREEN, 28.0, s, UiAction::Pause, sink, false),
         button("MENU", CORAL, 20.0, s, UiAction::Menu, sink, false),
     ));
-    panel(vp, s, content)
+    panel(s, content)
 }
 
-fn panel(vp: [f32; 2], s: f32, content: View) -> View {
+fn panel(s: f32, content: View) -> View {
     let card = RBox(
         Modifier::new()
             .align_self_center()
@@ -95,7 +100,6 @@ fn panel(vp: [f32; 2], s: f32, content: View) -> View {
             }),
     )
     .child(content);
-    let _ = vp;
     RBox(
         Modifier::new()
             .fill_max_size()
@@ -136,7 +140,11 @@ fn button(
     } else {
         m = m.on_click({
             let sink = sink.clone();
-            move || sink.lock().unwrap().push(action)
+            move || {
+                sink.lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .push(action);
+            }
         });
     }
     RBox(m).child(label_plain(Modifier::new(), text, font_size, INK, s))

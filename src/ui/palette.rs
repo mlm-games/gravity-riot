@@ -5,13 +5,10 @@ use repose_core::{AlignItems, Dp, JustifyContent, PaddingValues, Sp};
 use repose_ui::{Box as RBox, Spacer, TextStyle as _, ViewExt as _};
 
 pub const INK: Color = Color(0x1E, 0x2A, 0x4A, 0xFF);
-pub const SKY: Color = Color(0x7F, 0xC9, 0xF2, 0xFF);
 pub const SKY_DARK: Color = Color(0x5F, 0xAC, 0xDE, 0xFF);
 pub const CORAL: Color = Color(0xF4, 0x71, 0x6A, 0xFF);
 pub const GOLD: Color = Color(0xFF, 0xC9, 0x3C, 0xFF);
-pub const GOLD_DARK: Color = Color(0xE0, 0x9B, 0x1F, 0xFF);
 pub const CYAN: Color = Color(0x46, 0xC8, 0xF5, 0xFF);
-pub const PINK: Color = Color(0xFF, 0x9E, 0xB1, 0xFF);
 pub const GREEN: Color = Color(0x7B, 0xD8, 0x8F, 0xFF);
 pub const CREAM: Color = Color(0xFF, 0xF8, 0xEA, 0xFF);
 pub const SCRIM: Color = Color(0x1E, 0x2A, 0x4A, 0x66);
@@ -172,7 +169,11 @@ pub fn icon_button(
     } else {
         m = m.on_click({
             let sink = sink.clone();
-            move || sink.lock().unwrap().push(action)
+            move || {
+                sink.lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .push(action);
+            }
         });
     }
     RBox(m).child(icon(name, ICON_GLYPH, s))

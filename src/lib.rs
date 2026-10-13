@@ -12,6 +12,11 @@ pub fn run() {
     }
 }
 
+#[cfg(target_os = "android")]
+pub fn run() {
+    eprintln!("gravity-riot: android entry is provided by the shell; no desktop run");
+}
+
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::wasm_bindgen;
 

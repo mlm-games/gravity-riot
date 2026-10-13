@@ -32,6 +32,7 @@ pub enum UiAction {
     Mute,
     FlipCw,
     FlipCcw,
+    Fire,
 }
 
 #[derive(Resource, Clone, Default)]
@@ -39,13 +40,16 @@ pub struct UiActions(pub Sink);
 
 impl UiActions {
     pub fn push(&self, action: UiAction) {
-        self.0.lock().unwrap().push(action);
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(action);
     }
 }
 
 pub fn drain_actions(world: &mut World) -> Vec<UiAction> {
     match world.get_resource_mut::<UiActions>() {
-        Some(slot) => std::mem::take(&mut *slot.0.lock().unwrap()),
+        Some(slot) => std::mem::take(&mut *slot.0.lock().unwrap_or_else(|e| e.into_inner())),
         None => Vec::new(),
     }
 }
@@ -213,14 +217,12 @@ pub fn compose_root(ui: &SharedUi, sink: Sink) -> View {
     let touch = touch::compose(ui, s, vp);
     let overlay = match ui.phase {
         Phase::Menu => match ui.panel {
-            Panel::Main => menus::compose_main(ui, s, vp, &sink),
-            Panel::Death => menus::compose_death(ui, s, vp, &sink),
-            Panel::None => touch.clone(),
+            Panel::Main => menus::compose_main(ui, s, &sink),
+            Panel::Death => menus::compose_death(ui, s, &sink),
+            Panel::None => Spacer(),
         },
-        Phase::Break(BreakThen::Revive) if ui.revive_pending => {
-            menus::compose_death(ui, s, vp, &sink)
-        }
-        Phase::Playing if ui.paused => menus::compose_pause(ui, s, vp, &sink),
+        Phase::Break(BreakThen::Revive) if ui.revive_pending => menus::compose_death(ui, s, &sink),
+        Phase::Playing if ui.paused => menus::compose_pause(ui, s, &sink),
         _ => touch.clone(),
     };
     let pops = pops(ui, ui.world_scale(), vp);

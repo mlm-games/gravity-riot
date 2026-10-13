@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Gravity Riot - a gravity-bending arcade action game for Poki and other web portals"
 keywords = ["gamedev", "game", "2d", "repose", "repame"]
+license = "MPL-2.0"
 categories = ["game-development"]
 rust-version = "1.98"
 default-run = "gravity-riot"

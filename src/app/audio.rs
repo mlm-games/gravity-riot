@@ -17,10 +17,11 @@ impl SfxCue {
             Self::Flip => "flip",
             Self::Crush => "crush",
             Self::Hurt => "hurt",
+            Self::Shoot => "shoot",
         }
     }
 
-    const ALL: [SfxCue; 7] = [
+    const ALL: [SfxCue; 8] = [
         SfxCue::Pickup,
         SfxCue::Ui,
         SfxCue::Death,
@@ -28,6 +29,7 @@ impl SfxCue {
         SfxCue::Flip,
         SfxCue::Crush,
         SfxCue::Hurt,
+        SfxCue::Shoot,
     ];
 }
 
@@ -38,7 +40,13 @@ pub struct AudioDirector {
 
 impl AudioDirector {
     pub fn new(muted: bool) -> Self {
-        let mut audio = Audio::try_init().unwrap_or_else(|_| Audio::noop());
+        let mut audio = match Audio::try_init() {
+            Ok(audio) => audio,
+            Err(error) => {
+                log::warn!("gravity-riot: audio unavailable ({error}); continuing silent");
+                Audio::noop()
+            }
+        };
         install_audio(&mut audio);
         let mut director = Self {
             audio,
@@ -76,6 +84,7 @@ fn render_blip(cue: SfxCue, rng: &mut Rng) -> Vec<f32> {
         SfxCue::Flip => (3000, 180.0, 960.0, 0.18, 0.04),
         SfxCue::Crush => (5000, 110.0, 42.0, 0.40, 0.50),
         SfxCue::Hurt => (1800, 180.0, 80.0, 0.18, 0.24),
+        SfxCue::Shoot => (1400, 1200.0, 520.0, 0.13, 0.10),
     };
     let jitter = 0.98 + 0.04 * rng.randf();
     let mut out = Vec::with_capacity(frames);
@@ -127,8 +136,8 @@ fn install_audio(audio: &mut Audio) {
         let def = CueDef {
             bus: AudioChannel::Sfx,
             gain: db_to_linear(SFX_DB),
-            cooldown_ms: 0,
-            max_voices: 6,
+            cooldown_ms: 45,
+            max_voices: 4,
             pitch_wobble: 0.0,
             variation: Variation::RoundRobin,
         };

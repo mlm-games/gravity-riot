@@ -1,0 +1,194 @@
+use renamite_animation::Animated;
+use renamite_model::{
+    Color, Document, FillRule, Node, NodeKind, Parent, ShapeKind, StrokeCap, StrokeJoin, StyleKind,
+};
+
+pub const INK: &str = "#1E2A4A";
+pub const CREAM: &str = "#FFF8EA";
+pub const BODY_TAN: &str = "#EDE3D1";
+pub const TAN_LIT: &str = "#FBF6EC";
+pub const RED: &str = "#E0523D";
+pub const SKY: &str = "#45C7F5";
+pub const SKY_LIT: &str = "#8FDCFB";
+pub const PINK: &str = "#FF9EB1";
+pub const SHADOW_ALPHA: f64 = 0.13;
+pub const GOLD: &str = "#FFC93C";
+
+/// A filled smile, built from two ellipses: the mouth, then a body-coloured
+/// lid over its upper half. Bezier tangents on an open arc render as a cusp
+/// once the exporter normalises them, and a flat slot does not read as an
+/// expression, so the lens is composed from primitives instead.
+pub fn smile(a: &mut Actor, name: &str, cx: f64, cy: f64, w: f64, h: f64, fill: Color, lid: Color) {
+    a.ellipse_xy(name, cx, cy + h * 0.22, w, h, fill);
+    a.ellipse_xy(
+        &format!("{name}_lid"),
+        cx,
+        cy - h * 0.62,
+        w * 0.98,
+        h * 1.05,
+        lid,
+    );
+}
+
+pub fn hex(value: &str) -> Color {
+    let h = value.trim_start_matches('#');
+    let part = |i: usize| {
+        u8::from_str_radix(&h[i..i + 2], 16).expect("hex colour must be two digits") as f64 / 255.0
+    };
+    Color::rgba(part(0), part(2), part(4), 1.0)
+}
+
+pub fn rgba(value: &str, alpha: f64) -> Color {
+    let mut c = hex(value);
+    c.a = alpha;
+    c
+}
+
+fn v2(x: f64, y: f64) -> Animated<glam::DVec2> {
+    Animated::new(glam::DVec2::new(x, y))
+}
+
+fn num(x: f64) -> Animated<f64> {
+    Animated::new(x)
+}
+
+/// A rig being drawn back to front. The house style depends on this order:
+/// a highlight may bleed past the body edge only because the ink outline is
+/// re-stroked after it, so every actor is built through this order.
+pub struct Actor {
+    pub doc: Document,
+}
+
+impl Actor {
+    pub fn new(name: &str, width: u32, height: u32) -> Self {
+        let mut doc = Document::empty();
+        if let Some(composition) = doc.main_composition_mut() {
+            composition.name = name.to_string();
+            composition.size = (width, height);
+        }
+        Self { doc }
+    }
+
+    /// Index 0 is the top of the z-order stack, so a later shape covers an
+    /// earlier one. Authoring back to front therefore means each new node is
+    /// pushed onto the front.
+    fn push(&mut self, node: Node) -> renamite_model::NodeId {
+        let id = self.doc.create_node(node);
+        let comp = self.doc.main;
+        self.doc
+            .attach(id, Parent::Comp(comp), 0)
+            .expect("composition accepts a new child");
+        id
+    }
+
+    fn unparented(&mut self, node: Node) -> renamite_model::NodeId {
+        self.doc.create_node(node)
+    }
+
+    pub fn ellipse(&mut self, name: &str, cx: f64, cy: f64, d: f64, fill: Color) {
+        let id = self.push(Node::new(
+            name,
+            NodeKind::Shape(ShapeKind::Ellipse {
+                pos: v2(cx, cy),
+                size: v2(d, d),
+            }),
+        ));
+        self.fill(id, fill);
+    }
+
+    pub fn ellipse_xy(&mut self, name: &str, cx: f64, cy: f64, w: f64, h: f64, fill: Color) {
+        let id = self.push(Node::new(
+            name,
+            NodeKind::Shape(ShapeKind::Ellipse {
+                pos: v2(cx, cy),
+                size: v2(w, h),
+            }),
+        ));
+        self.fill(id, fill);
+    }
+
+    pub fn pill(&mut self, name: &str, cx: f64, cy: f64, w: f64, h: f64, fill: Color) {
+        let id = self.push(Node::new(
+            name,
+            NodeKind::Shape(ShapeKind::Rect {
+                pos: v2(cx, cy),
+                size: v2(w, h),
+                rounded: num(h * 0.5),
+            }),
+        ));
+        self.fill(id, fill);
+    }
+
+    /// Stroke-only ellipse drawn on top of a filled one: this is the ink ring.
+    pub fn ring(&mut self, name: &str, cx: f64, cy: f64, d: f64, width: f64, ink: Color) {
+        let id = self.push(Node::new(
+            name,
+            NodeKind::Shape(ShapeKind::Ellipse {
+                pos: v2(cx, cy),
+                size: v2(d, d),
+            }),
+        ));
+        self.stroke(id, width, ink);
+    }
+
+    fn fill(&mut self, shape: renamite_model::NodeId, color: Color) {
+        let style = self.unparented(Node::new(
+            "Fill",
+            NodeKind::Style(StyleKind::Fill {
+                paint: renamite_model::StylePaint::solid(color),
+                rule: FillRule::NonZero,
+            }),
+        ));
+        self.doc
+            .attach(style, Parent::Node(shape), usize::MAX)
+            .expect("shape accepts a fill child");
+    }
+
+    fn stroke(&mut self, shape: renamite_model::NodeId, width: f64, color: Color) {
+        let style = self.unparented(Node::new(
+            "Stroke",
+            NodeKind::Style(StyleKind::Stroke {
+                paint: renamite_model::StylePaint::solid(color),
+                width: num(width),
+                cap: StrokeCap::Round,
+                join: StrokeJoin::Round,
+                dash: None,
+                miter_limit: num(4.0),
+                profile: None,
+            }),
+        ));
+        self.doc
+            .attach(style, Parent::Node(shape), usize::MAX)
+            .expect("shape accepts a stroke child");
+    }
+
+    /// The grounding shadow every actor in this series sits on.
+    pub fn shadow(&mut self, cx: f64, base_y: f64, w: f64, h: f64) {
+        self.ellipse_xy(
+            "shadow",
+            cx,
+            base_y + h * 0.35,
+            w,
+            h,
+            rgba(INK, SHADOW_ALPHA),
+        );
+    }
+
+    /// An eye with a pupil and a catchlight, which is what makes a flat face
+    /// read. `gaze` nudges the pupil off-centre so a face is not symmetrical.
+    pub fn eye(&mut self, name: &str, cx: f64, cy: f64, d: f64, iris: Color, gaze: (f64, f64)) {
+        self.ellipse(name, cx, cy, d, iris);
+        let (gx, gy) = gaze;
+        let px = cx + gx * d * 0.16;
+        let py = cy + gy * d * 0.16;
+        self.ellipse(&format!("{name}_pupil"), px, py, d * 0.47, hex(INK));
+        self.ellipse_xy(
+            &format!("{name}_spark"),
+            px - d * 0.15,
+            py - d * 0.16,
+            d * 0.22,
+            d * 0.22,
+            Color::rgba(1.0, 1.0, 1.0, 1.0),
+        );
+    }
+}

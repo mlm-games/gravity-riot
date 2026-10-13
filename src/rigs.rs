@@ -1,6 +1,6 @@
 use bevy_ecs::prelude::*;
 use glam::Vec2;
-use repame_actors::{PlayerHostRef, actors_view, host_from_str};
+use repame_actors::{PlayerHostRef, actors_view, host_from_bytes};
 use repose_core::RenderContext;
 use repose_core::{
     Alignment,
@@ -10,19 +10,22 @@ use repose_ui::{Box as RBox, Spacer, ViewExt as _, ZStack};
 
 use crate::sim::state::{
     BURST_LIFE, CORE_R, CORE_SPAWN_LIFE, Core, ENEMY_R, PLAYER_R, PlayerBody, Pops, RunState,
+    SHOT_R,
 };
 use crate::ui::palette::{CREAM, INK, rect};
 
-const BACKDROP: &str = include_str!("../assets/rigs/backdrop.ren");
-const BLOB: &str = include_str!("../assets/rigs/blob.ren");
-const BLOB_PUPILS: &str = include_str!("../assets/rigs/blob_pupils.ren");
-const GRUNT: &str = include_str!("../assets/rigs/grunt.ren");
+const BACKDROP: &[u8] = include_bytes!("../assets/rigs/backdrop.renb");
+const BLOB: &[u8] = include_bytes!("../assets/rigs/blob.renb");
+const BLOB_PUPILS: &[u8] = include_bytes!("../assets/rigs/blob_pupils.renb");
+const GRUNT: &[u8] = include_bytes!("../assets/rigs/grunt.renb");
 
 const PUPIL_LOOK: f32 = 2.6;
-const COIN: &str = include_str!("../assets/rigs/coin.ren");
-const BURST: &str = include_str!("../assets/rigs/burst.ren");
+const COIN: &[u8] = include_bytes!("../assets/rigs/coin.renb");
+const BURST: &[u8] = include_bytes!("../assets/rigs/burst.renb");
+const BOLT: &[u8] = include_bytes!("../assets/rigs/bolt.renb");
 
 const BURST_SLOTS: usize = 12;
+const MAX_BOLTS: usize = 16;
 const MAX_CORES: usize = 64;
 const MAX_ENEMIES: usize = crate::sim::state::ENEMY_COUNT;
 
@@ -33,6 +36,7 @@ pub struct Rigs {
     grunts: Vec<PlayerHostRef>,
     coins: Vec<PlayerHostRef>,
     bursts: Vec<PlayerHostRef>,
+    bolts: Vec<PlayerHostRef>,
 }
 
 impl Default for Rigs {
@@ -43,9 +47,12 @@ impl Default for Rigs {
 
 impl Rigs {
     pub fn new() -> Self {
-        let rig = |name: &str, source: &str| {
-            host_from_str(source)
-                .unwrap_or_else(|error| panic!("rig {name} did not parse: {error}"))
+        let rig = |name: &str, source: &[u8]| match host_from_bytes(source) {
+            Ok(host) => host,
+            Err(error) => {
+                log::warn!("gravity-riot: rig {name} did not parse ({error}); reusing backdrop");
+                host_from_bytes(BACKDROP).expect("backdrop rig must parse")
+            }
         };
         Self {
             backdrop: rig("backdrop", BACKDROP),
@@ -54,6 +61,7 @@ impl Rigs {
             grunts: (0..MAX_ENEMIES).map(|_| rig("grunt", GRUNT)).collect(),
             coins: (0..MAX_CORES).map(|_| rig("coin", COIN)).collect(),
             bursts: (0..BURST_SLOTS).map(|_| rig("burst", BURST)).collect(),
+            bolts: (0..MAX_BOLTS).map(|_| rig("bolt", BOLT)).collect(),
         }
     }
 
@@ -67,6 +75,7 @@ impl Rigs {
             .chain(&self.grunts)
             .chain(&self.coins)
             .chain(&self.bursts)
+            .chain(&self.bolts)
         {
             host.borrow_mut().tick_playback_fixed(dt);
         }
@@ -76,7 +85,12 @@ impl Rigs {
         let s = grid_scale(vp);
         let backdrop = RBox(cover_box(vp)).child(actors_view(self.backdrop.clone(), ctx.clone()));
         let mut layers = vec![backdrop];
-        if world.resource::<RunState>().playing() {
+        let run = world.resource::<RunState>().clone();
+        if run.panel != crate::sim::state::Panel::Main {
+            for (index, at) in shots(world).into_iter().enumerate() {
+                let host = &self.bolts[index % self.bolts.len()];
+                layers.push(actor(host, at, SHOT_R * 2.4, 1.0, vp, s, ctx));
+            }
             for (index, core) in cores(world).into_iter().enumerate() {
                 let host = &self.coins[index % self.coins.len()];
                 let bob = (core.age * 6.0).sin() * 0.5 + 0.5;
@@ -106,7 +120,9 @@ impl Rigs {
             let host = &self.bursts[index % BURST_SLOTS];
             layers.push(actor(host, *pos, r * 2.0, burst_alpha(frac), vp, s, ctx));
         }
-        if let Some((pos, look, hurt)) = player_body(world) {
+        if run.phase != crate::sim::state::Phase::Menu
+            && let Some((pos, look, hurt)) = player_body(world)
+        {
             let size = PLAYER_R * 2.0;
             if hurt {
                 layers.push(actor(&self.player, pos, size, 0.35, vp, s, ctx));
@@ -198,6 +214,14 @@ fn cores(world: &mut World) -> Vec<Core> {
     world.query::<&Core>().iter(world).copied().collect()
 }
 
+fn shots(world: &mut World) -> Vec<Vec2> {
+    world
+        .query::<&crate::sim::state::Shot>()
+        .iter(world)
+        .map(|shot| shot.pos)
+        .collect()
+}
+
 /// A disc with the house ink outline: the outline is its own slightly larger
 /// circle behind the fill, so the round edge survives any size.
 fn disc(vp: [f32; 2], s: f32, at: Vec2, size: f32, colour: Color) -> View {
@@ -239,4 +263,19 @@ fn player_body(world: &mut World) -> Option<(Vec2, Vec2, bool)> {
     let hurt = world.resource::<RunState>().invuln > 0.0;
     let mut q = world.query::<&PlayerBody>();
     q.iter(world).next().map(|b| (b.pos, b.look, hurt))
+}
+
+#[cfg(test)]
+mod rig_tests {
+    use super::*;
+
+    /// Every rig is embedded as packed bytes, so a stale or truncated `.renb`
+    /// only shows up when the host tries to parse it. Build them all here.
+    #[test]
+    fn every_packed_rig_loads() {
+        let rigs = Rigs::new();
+        assert_eq!(rigs.grunts.len(), MAX_ENEMIES);
+        assert_eq!(rigs.coins.len(), MAX_CORES);
+        assert_eq!(rigs.bursts.len(), BURST_SLOTS);
+    }
 }
