@@ -9,8 +9,8 @@ use repose_core::{
 use repose_ui::{Box as RBox, Spacer, ViewExt as _, ZStack};
 
 use crate::sim::state::{
-    BURST_LIFE, CORE_R, CORE_SPAWN_LIFE, Core, ENEMY_R, EnemyKind, PLAYER_R, PlayerBody, Pops,
-    RunState, SHOT_R,
+    BURST_LIFE, CORE_R, CORE_SPAWN_LIFE, Core, ENEMY_R, EnemyKind, Hazards, PLAYER_R, PlayerBody,
+    Pops, RunState, SHOT_R, SPIKE_R,
 };
 use crate::ui::palette::{CREAM, INK, rect};
 
@@ -27,9 +27,11 @@ const BRUTE: &[u8] = include_bytes!("../assets/rigs/brute.renb");
 const DASHER: &[u8] = include_bytes!("../assets/rigs/dasher.renb");
 const TOPER: &[u8] = include_bytes!("../assets/rigs/toper.renb");
 const SPRIG: &[u8] = include_bytes!("../assets/rigs/sprig.renb");
+const SPIKE: &[u8] = include_bytes!("../assets/rigs/spike.renb");
 
 const BURST_SLOTS: usize = 12;
 const MAX_BOLTS: usize = 16;
+const MAX_SPIKES: usize = 64;
 const MAX_CORES: usize = 64;
 const MAX_ENEMIES: usize = crate::sim::state::ENEMY_COUNT;
 
@@ -45,6 +47,7 @@ pub struct Rigs {
     coins: Vec<PlayerHostRef>,
     bursts: Vec<PlayerHostRef>,
     bolts: Vec<PlayerHostRef>,
+    spike: Vec<PlayerHostRef>,
 }
 
 impl Default for Rigs {
@@ -74,6 +77,7 @@ impl Rigs {
             coins: (0..MAX_CORES).map(|_| rig("coin", COIN)).collect(),
             bursts: (0..BURST_SLOTS).map(|_| rig("burst", BURST)).collect(),
             bolts: (0..MAX_BOLTS).map(|_| rig("bolt", BOLT)).collect(),
+            spike: (0..MAX_SPIKES).map(|_| rig("spike", SPIKE)).collect(),
         }
     }
 
@@ -103,6 +107,7 @@ impl Rigs {
             .chain(&self.coins)
             .chain(&self.bursts)
             .chain(&self.bolts)
+            .chain(&self.spike)
         {
             host.borrow_mut().tick_playback_fixed(dt);
         }
@@ -114,6 +119,10 @@ impl Rigs {
         let mut layers = vec![backdrop];
         let run = world.resource::<RunState>().clone();
         if run.panel != crate::sim::state::Panel::Main {
+            for (index, at) in spikes(world).into_iter().enumerate() {
+                let host = &self.spike[index % self.spike.len()];
+                layers.push(actor(host, at, SPIKE_R * 2.0, 1.0, vp, s, ctx));
+            }
             for (index, at) in shots(world).into_iter().enumerate() {
                 let host = &self.bolts[index % self.bolts.len()];
                 layers.push(actor(host, at, SHOT_R * 2.4, 1.0, vp, s, ctx));
@@ -239,6 +248,33 @@ fn enemies(world: &mut World) -> Vec<(Vec2, EnemyKind, bool)> {
 
 fn cores(world: &mut World) -> Vec<Core> {
     world.query::<&Core>().iter(world).copied().collect()
+}
+
+/// Spike tiles along each hazard band, oriented so the point faces the arena.
+fn spikes(world: &mut World) -> Vec<Vec2> {
+    let bands = world
+        .get_resource::<Hazards>()
+        .map(|h| h.bands.clone())
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for band in bands {
+        let vertical = band.half.y > band.half.x;
+        let span = if vertical {
+            band.half.y * 2.0
+        } else {
+            band.half.x * 2.0
+        };
+        let count = ((span / SPIKE_R) as usize).max(1);
+        for i in 0..count.min(MAX_SPIKES) {
+            let t = (i as f32 + 0.5) / count as f32;
+            out.push(if vertical {
+                Vec2::new(band.center.x, band.center.y - band.half.y + span * t)
+            } else {
+                Vec2::new(band.center.x - band.half.x + span * t, band.center.y)
+            });
+        }
+    }
+    out
 }
 
 fn shots(world: &mut World) -> Vec<Vec2> {

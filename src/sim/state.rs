@@ -173,6 +173,58 @@ pub struct PlayerBody {
     pub grounded: bool,
 }
 
+/// A spike band pinned to one arena wall. Flipping is what puts you against a
+/// wall, so the bands are what make a flip a decision instead of a free move.
+#[derive(Clone, Copy, Debug)]
+pub struct Band {
+    pub center: Vec2,
+    pub half: Vec2,
+}
+
+impl Band {
+    /// Shrunk by `inset` so brushing a spike does not read as a wall clip.
+    pub fn hits(&self, at: Vec2, r: f32, inset: f32) -> bool {
+        let lo = self.center - self.half + Vec2::splat(inset);
+        let hi = self.center + self.half - Vec2::splat(inset);
+        at.x + r > lo.x && at.x - r < hi.x && at.y + r > lo.y && at.y - r < hi.y
+    }
+}
+
+pub const SPIKE_BAND: f32 = 30.0;
+pub const SPIKE_R: f32 = 15.0;
+pub const SPIKE_INSET: f32 = 11.0;
+
+/// Two walls per room, rotating so no two rooms punish the same flip.
+pub fn hazards_for(room: usize, field: &Field) -> Vec<Band> {
+    let (w, h) = (field.width, field.height);
+    let half = SPIKE_BAND * 0.5;
+    let vertical = |x: f32| Band {
+        center: Vec2::new(x, h * 0.5),
+        half: Vec2::new(half, h * 0.5),
+    };
+    let horizontal = |y: f32| Band {
+        center: Vec2::new(w * 0.5, y),
+        half: Vec2::new(w * 0.5, half),
+    };
+    match room % 4 {
+        0 => vec![vertical(half), vertical(w - half)],
+        1 => vec![horizontal(half), horizontal(h - half)],
+        2 => vec![vertical(half), horizontal(h - half)],
+        _ => vec![vertical(w - half), horizontal(half)],
+    }
+}
+
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Hazards {
+    pub bands: Vec<Band>,
+}
+
+impl Hazards {
+    pub fn set_for(&mut self, room: usize, field: &Field) {
+        self.bands = hazards_for(room, field);
+    }
+}
+
 #[derive(Component, Clone, Copy, Debug)]
 pub struct EnemyBody {
     pub pos: Vec2,
@@ -465,6 +517,8 @@ pub fn start_run(world: &mut World) {
     world.resource_mut::<Platform>().gameplay_start();
     clear_actors(world);
     spawn_world(world);
+    let field = *world.resource::<Field>();
+    world.resource_mut::<Hazards>().set_for(0, &field);
     queue_sfx(world, SfxCue::Ui);
 }
 
@@ -563,8 +617,8 @@ pub fn next_room(world: &mut World) {
     queue_sfx(world, SfxCue::Ui);
     clear_enemies(world);
     world.resource_mut::<Pops>().bursts.clear();
+    let field = *world.resource::<Field>();
     if let Some(entity) = player_entity(world) {
-        let field = *world.resource::<Field>();
         let mut entity_mut = world.entity_mut(entity);
         if let Some(mut player) = entity_mut.get_mut::<PlayerBody>() {
             player.pos = Vec2::new(field.width * 0.5, field.height * 0.5);
@@ -573,6 +627,8 @@ pub fn next_room(world: &mut World) {
         }
     }
     spawn_enemy_wave(world, world.resource::<RunState>().room_enemies());
+    let room = world.resource::<RunState>().room;
+    world.resource_mut::<Hazards>().set_for(room, &field);
 }
 
 fn deny_revive(world: &mut World) {
@@ -807,6 +863,7 @@ mod wipe_tests {
         world.init_resource::<Intents>();
         world.insert_resource(Field::new(WORLD[0], WORLD[1]));
         world.insert_resource(Gravity::default());
+        world.init_resource::<Hazards>();
         world
     }
 

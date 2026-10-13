@@ -1,4 +1,5 @@
 use renamite_animation::Animated;
+use renamite_geometry::{Anchor, VectorPath};
 use renamite_model::{
     Color, Document, FillRule, Node, NodeKind, Parent, ShapeKind, StrokeCap, StrokeJoin, StyleKind,
 };
@@ -34,6 +35,22 @@ pub fn smile(a: &mut Actor, name: &str, cx: f64, cy: f64, w: f64, h: f64, fill: 
         h * 1.05,
         lid,
     );
+}
+
+/// An isoceles triangle path: spikes are the one shape the game genuinely
+/// needs, and a rect cannot make one.
+pub fn triangle(cx: f64, tip_y: f64, half_w: f64, base_y: f64) -> VectorPath {
+    let top = glam::DVec2::new(cx, tip_y);
+    let left = glam::DVec2::new(cx - half_w, base_y);
+    let right = glam::DVec2::new(cx + half_w, base_y);
+    VectorPath {
+        anchors: vec![
+            Anchor::corner(top),
+            Anchor::corner(left),
+            Anchor::corner(right),
+        ],
+        closed: true,
+    }
 }
 
 pub fn hex(value: &str) -> Color {
@@ -135,6 +152,14 @@ impl Actor {
             }),
         ));
         self.stroke(id, width, ink);
+    }
+
+    pub fn filled_path(&mut self, name: &str, path: VectorPath, fill: Color) {
+        let id = self.push(Node::new(
+            name,
+            NodeKind::Shape(ShapeKind::Path(Animated::new(path))),
+        ));
+        self.fill(id, fill);
     }
 
     fn fill(&mut self, shape: renamite_model::NodeId, color: Color) {

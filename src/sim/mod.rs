@@ -11,10 +11,11 @@ use crate::sim::gravity::{Gravity, GravityDir};
 use crate::sim::rng::Rng;
 use crate::sim::state::{
     BURST_LIFE, CORE_LIFE, CORE_R, CRUSH_SPEED, Core, ENEMY_FRICTION, ENEMY_R, ENEMY_SPEED,
-    EnemyBody, FIRE_COOLDOWN, FireLatch, FlipLatch, GRAVITY_ACCEL, HURT_INVULN, InputState,
-    JUMP_SPEED, JumpLatch, LOOK_LERP, PLAYER_ACCEL, PLAYER_FRICTION, PLAYER_R, PLAYER_SPEED,
-    POP_LIFE, PendingFlip, PlayerBody, Pops, RunState, SHOT_KICK, SHOT_LIFE, SHOT_PULL, SHOT_R,
-    SHOT_SPEED, SfxCue, Shot, SpawnRng, Weapon, end_run, player_entity, queue_sfx,
+    EnemyBody, FIRE_COOLDOWN, FireLatch, FlipLatch, GRAVITY_ACCEL, HURT_INVULN, Hazards,
+    InputState, JUMP_SPEED, JumpLatch, LOOK_LERP, PLAYER_ACCEL, PLAYER_FRICTION, PLAYER_R,
+    PLAYER_SPEED, POP_LIFE, PendingFlip, PlayerBody, Pops, RunState, SHOT_KICK, SHOT_LIFE,
+    SHOT_PULL, SHOT_R, SHOT_SPEED, SPIKE_INSET, SfxCue, Shot, SpawnRng, Weapon, end_run,
+    player_entity, queue_sfx,
 };
 
 pub fn build_schedule() -> Schedule {
@@ -359,6 +360,7 @@ fn walls_system(world: &mut World) {
     }
 
     touch_damage(world);
+    spike_damage(world);
 }
 
 fn touch_damage(world: &mut World) {
@@ -372,10 +374,38 @@ fn touch_damage(world: &mut World) {
         .query::<&EnemyBody>()
         .iter(world)
         .any(|e| e.pos.distance(player_pos) <= PLAYER_R + e.kind.radius());
-    if !touching {
+    if touching {
+        hurt_player(world, true);
+    }
+}
+
+fn spike_damage(world: &mut World) {
+    if world
+        .get_resource::<Hazards>()
+        .is_none_or(|h| h.bands.is_empty())
+    {
         return;
     }
-    let hurt = {
+    let Some(entity) = player_entity(world) else {
+        return;
+    };
+    let Some(player_pos) = world.get::<PlayerBody>(entity).map(|p| p.pos) else {
+        return;
+    };
+    let struck = world
+        .resource::<Hazards>()
+        .bands
+        .iter()
+        .any(|band| band.hits(player_pos, PLAYER_R, SPIKE_INSET));
+    if struck {
+        hurt_player(world, true);
+    }
+}
+
+/// One damage path for every source, so spikes and enemies share the
+/// invulnerability window and the knockback.
+fn hurt_player(world: &mut World, knockback: bool) {
+    let remaining = {
         let mut run = world.resource_mut::<RunState>();
         if run.invuln > 0.0 {
             return;
@@ -386,10 +416,13 @@ fn touch_damage(world: &mut World) {
         run.hp
     };
     queue_sfx(world, SfxCue::Hurt);
-    if hurt <= 0 {
+    if remaining <= 0 {
         queue_sfx(world, SfxCue::Death);
         end_run(world);
-    } else if let Some(entity) = player_entity(world)
+        return;
+    }
+    if knockback
+        && let Some(entity) = player_entity(world)
         && let Some(mut player) = world.entity_mut(entity).get_mut::<PlayerBody>()
     {
         player.vel *= -0.4;
@@ -581,6 +614,7 @@ mod arena_tests {
         world.init_resource::<crate::sim::state::FireLatch>();
         world.init_resource::<Weapon>();
         world.init_resource::<crate::sim::state::Transition>();
+        world.init_resource::<Hazards>();
         world.init_resource::<crate::sim::state::SpawnRng>();
         world.init_resource::<PendingFlip>();
         world.init_resource::<Pops>();
@@ -1033,6 +1067,62 @@ mod arena_tests {
             world.resource::<RunState>().phase,
             Phase::Playing,
             "a win ends the run"
+        );
+    }
+
+    #[test]
+    fn a_spike_band_costs_health() {
+        let mut world = test_world();
+        world.init_resource::<Hazards>();
+        world.resource_mut::<Intents>();
+        for entity in entity_ids::<EnemyBody>(&mut world) {
+            despawn(&mut world, entity);
+        }
+        let field = *world.resource::<crate::sim::state::Field>();
+        world.resource_mut::<Hazards>().set_for(0, &field);
+        let band = world.resource::<Hazards>().bands[0];
+        place_player(&mut world, band.center);
+        let hp = world.resource::<RunState>().hp;
+        run_arena(&mut world, 0.05, idle());
+        assert!(world.resource::<RunState>().hp < hp, "spikes should hurt");
+    }
+
+    #[test]
+    fn the_centre_spawn_is_never_inside_a_spike() {
+        let field = crate::sim::state::Field::new(960.0, 540.0);
+        let centre = Vec2::new(field.width * 0.5, field.height * 0.5);
+        for room in 0..8 {
+            for band in crate::sim::state::hazards_for(room, &field) {
+                assert!(
+                    !band.hits(
+                        centre,
+                        crate::sim::state::PLAYER_R,
+                        crate::sim::state::SPIKE_INSET
+                    ),
+                    "room {room} spawns the player inside a spike"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn each_room_arms_a_different_pair_of_walls() {
+        let field = crate::sim::state::Field::new(960.0, 540.0);
+        let mut seen = std::collections::HashSet::new();
+        for room in 0..crate::sim::state::ROOMS {
+            let bands = crate::sim::state::hazards_for(room, &field);
+            assert_eq!(bands.len(), 2, "every room arms two walls");
+            seen.insert((
+                bands[0].center.x.to_bits(),
+                bands[0].center.y.to_bits(),
+                bands[1].center.x.to_bits(),
+                bands[1].center.y.to_bits(),
+            ));
+        }
+        assert!(
+            seen.len() >= 3,
+            "rooms should not all punish the same flip: {} distinct",
+            seen.len()
         );
     }
 

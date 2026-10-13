@@ -151,6 +151,24 @@ pub fn blob() -> Actor {
     a
 }
 
+/// One spike tile. Tiled along a wall by the game, so a band of any length
+/// costs a single rig.
+pub fn spike() -> Actor {
+    let mut a = Actor::new("spike", 30, 30);
+    a.ellipse_xy("plate", 15.0, 26.0, 30.0, 8.0, style::hex(style::INK));
+    a.filled_path(
+        "tooth",
+        style::triangle(15.0, 2.0, 12.5, 26.0),
+        style::hex("#C9D8EE"),
+    );
+    a.filled_path(
+        "shade",
+        style::triangle(19.5, 10.0, 6.0, 26.0),
+        style::hex("#9FB4D2"),
+    );
+    a
+}
+
 /// The projectile: a bolt that carries the current pull, so flipping gravity
 /// mid-flight bends its path. That coupling is the reason the weapon exists
 /// instead of a plain gun.
@@ -196,5 +214,6 @@ pub fn all() -> Vec<(&'static str, Actor)> {
         ("blob", blob()),
         ("blob_pupils", blob_pupils()),
         ("bolt", bolt()),
+        ("spike", spike()),
     ]
 }
