@@ -24,6 +24,10 @@ RenFile(
                     range: (Frame(0), Frame(180)),
                     children: [
                         SerKey(
+                            idx: 25,
+                            version: 1,
+                        ),
+                        SerKey(
                             idx: 23,
                             version: 1,
                         ),
@@ -125,7 +129,7 @@ RenFile(
                     ),
                     kind: Shape(Ellipse(
                         pos: Animated(
-                            base: DVec2(22.0, 38.5),
+                            base: DVec2(22.0, 38.35),
                             keyframes: [],
                         ),
                         size: Animated(
@@ -241,7 +245,7 @@ RenFile(
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(38.0, 38.0),
+                            base: DVec2(35.0, 35.0),
                             keyframes: [],
                         ),
                     )),
@@ -353,7 +357,7 @@ RenFile(
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(17.86, 17.86),
+                            base: DVec2(16.45, 16.45),
                             keyframes: [],
                         ),
                     )),
@@ -419,7 +423,7 @@ RenFile(
             ),
             SerdeSlot(
                 value: Some(Node(
-                    name: "crest",
+                    name: "outline",
                     parent: None,
                     children: [
                         SerKey(
@@ -459,17 +463,140 @@ RenFile(
                         base: 1.0,
                         keyframes: [],
                     ),
-                    kind: Shape(Rect(
+                    kind: Shape(Ellipse(
                         pos: Animated(
-                            base: DVec2(22.0, 2.0),
+                            base: DVec2(22.0, 21.0),
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(12.920000000000002, 8.36),
+                            base: DVec2(35.0, 35.0),
+                            keyframes: [],
+                        ),
+                    )),
+                )),
+                version: 1,
+            ),
+            SerdeSlot(
+                value: Some(Node(
+                    name: "Stroke",
+                    parent: Some(SerKey(
+                        idx: 7,
+                        version: 1,
+                    )),
+                    children: [],
+                    visible: true,
+                    locked: false,
+                    transform: AnimatedTransform(
+                        anchor: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        position: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        scale: Animated(
+                            base: DVec2(100.0, 100.0),
+                            keyframes: [],
+                        ),
+                        rotation: Animated(
+                            base: Angle(0.0),
+                            keyframes: [],
+                        ),
+                        skew: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                        skew_axis: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                    ),
+                    opacity: Animated(
+                        base: 1.0,
+                        keyframes: [],
+                    ),
+                    kind: Style(Stroke(
+                        paint: Solid(
+                            color: Animated(
+                                base: Color(
+                                    r: 0.11764705882352941,
+                                    g: 0.16470588235294117,
+                                    b: 0.2901960784313726,
+                                    a: 1.0,
+                                ),
+                                keyframes: [],
+                            ),
+                        ),
+                        width: Animated(
+                            base: 3.0,
+                            keyframes: [],
+                        ),
+                        cap: Round,
+                        join: Round,
+                        dash: None,
+                        miter_limit: Animated(
+                            base: 4.0,
+                            keyframes: [],
+                        ),
+                        profile: None,
+                    )),
+                )),
+                version: 1,
+            ),
+            SerdeSlot(
+                value: Some(Node(
+                    name: "horn_l",
+                    parent: None,
+                    children: [
+                        SerKey(
+                            idx: 10,
+                            version: 1,
+                        ),
+                    ],
+                    visible: true,
+                    locked: false,
+                    transform: AnimatedTransform(
+                        anchor: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        position: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        scale: Animated(
+                            base: DVec2(100.0, 100.0),
+                            keyframes: [],
+                        ),
+                        rotation: Animated(
+                            base: Angle(0.0),
+                            keyframes: [],
+                        ),
+                        skew: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                        skew_axis: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                    ),
+                    opacity: Animated(
+                        base: 1.0,
+                        keyframes: [],
+                    ),
+                    kind: Shape(Rect(
+                        pos: Animated(
+                            base: DVec2(10.1, 9.0),
+                            keyframes: [],
+                        ),
+                        size: Animated(
+                            base: DVec2(4.55, 11.9),
                             keyframes: [],
                         ),
                         rounded: Animated(
-                            base: 4.18,
+                            base: 5.95,
                             keyframes: [],
                         ),
                     )),
@@ -480,7 +607,7 @@ RenFile(
                 value: Some(Node(
                     name: "Fill",
                     parent: Some(SerKey(
-                        idx: 7,
+                        idx: 9,
                         version: 1,
                     )),
                     children: [],
@@ -535,130 +662,7 @@ RenFile(
             ),
             SerdeSlot(
                 value: Some(Node(
-                    name: "outline",
-                    parent: None,
-                    children: [
-                        SerKey(
-                            idx: 10,
-                            version: 1,
-                        ),
-                    ],
-                    visible: true,
-                    locked: false,
-                    transform: AnimatedTransform(
-                        anchor: Animated(
-                            base: DVec2(0.0, 0.0),
-                            keyframes: [],
-                        ),
-                        position: Animated(
-                            base: DVec2(0.0, 0.0),
-                            keyframes: [],
-                        ),
-                        scale: Animated(
-                            base: DVec2(100.0, 100.0),
-                            keyframes: [],
-                        ),
-                        rotation: Animated(
-                            base: Angle(0.0),
-                            keyframes: [],
-                        ),
-                        skew: Animated(
-                            base: 0.0,
-                            keyframes: [],
-                        ),
-                        skew_axis: Animated(
-                            base: 0.0,
-                            keyframes: [],
-                        ),
-                    ),
-                    opacity: Animated(
-                        base: 1.0,
-                        keyframes: [],
-                    ),
-                    kind: Shape(Ellipse(
-                        pos: Animated(
-                            base: DVec2(22.0, 21.0),
-                            keyframes: [],
-                        ),
-                        size: Animated(
-                            base: DVec2(38.0, 38.0),
-                            keyframes: [],
-                        ),
-                    )),
-                )),
-                version: 1,
-            ),
-            SerdeSlot(
-                value: Some(Node(
-                    name: "Stroke",
-                    parent: Some(SerKey(
-                        idx: 9,
-                        version: 1,
-                    )),
-                    children: [],
-                    visible: true,
-                    locked: false,
-                    transform: AnimatedTransform(
-                        anchor: Animated(
-                            base: DVec2(0.0, 0.0),
-                            keyframes: [],
-                        ),
-                        position: Animated(
-                            base: DVec2(0.0, 0.0),
-                            keyframes: [],
-                        ),
-                        scale: Animated(
-                            base: DVec2(100.0, 100.0),
-                            keyframes: [],
-                        ),
-                        rotation: Animated(
-                            base: Angle(0.0),
-                            keyframes: [],
-                        ),
-                        skew: Animated(
-                            base: 0.0,
-                            keyframes: [],
-                        ),
-                        skew_axis: Animated(
-                            base: 0.0,
-                            keyframes: [],
-                        ),
-                    ),
-                    opacity: Animated(
-                        base: 1.0,
-                        keyframes: [],
-                    ),
-                    kind: Style(Stroke(
-                        paint: Solid(
-                            color: Animated(
-                                base: Color(
-                                    r: 0.11764705882352941,
-                                    g: 0.16470588235294117,
-                                    b: 0.2901960784313726,
-                                    a: 1.0,
-                                ),
-                                keyframes: [],
-                            ),
-                        ),
-                        width: Animated(
-                            base: 4.0,
-                            keyframes: [],
-                        ),
-                        cap: Round,
-                        join: Round,
-                        dash: None,
-                        miter_limit: Animated(
-                            base: 4.0,
-                            keyframes: [],
-                        ),
-                        profile: None,
-                    )),
-                )),
-                version: 1,
-            ),
-            SerdeSlot(
-                value: Some(Node(
-                    name: "eye_l",
+                    name: "horn_r",
                     parent: None,
                     children: [
                         SerKey(
@@ -698,13 +702,17 @@ RenFile(
                         base: 1.0,
                         keyframes: [],
                     ),
-                    kind: Shape(Ellipse(
+                    kind: Shape(Rect(
                         pos: Animated(
-                            base: DVec2(16.3, 20.2),
+                            base: DVec2(33.9, 9.0),
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(8.36, 8.36),
+                            base: DVec2(4.55, 11.9),
+                            keyframes: [],
+                        ),
+                        rounded: Animated(
+                            base: 5.95,
                             keyframes: [],
                         ),
                     )),
@@ -755,9 +763,9 @@ RenFile(
                         paint: Solid(
                             color: Animated(
                                 base: Color(
-                                    r: 0.11764705882352941,
-                                    g: 0.16470588235294117,
-                                    b: 0.2901960784313726,
+                                    r: 1.0,
+                                    g: 0.788235294117647,
+                                    b: 0.23529411764705882,
                                     a: 1.0,
                                 ),
                                 keyframes: [],
@@ -770,7 +778,7 @@ RenFile(
             ),
             SerdeSlot(
                 value: Some(Node(
-                    name: "eye_l_pupil",
+                    name: "eye_l",
                     parent: None,
                     children: [
                         SerKey(
@@ -812,11 +820,11 @@ RenFile(
                     ),
                     kind: Shape(Ellipse(
                         pos: Animated(
-                            base: DVec2(15.89872, 20.60128),
+                            base: DVec2(16.75, 20.2),
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(3.9291999999999994, 3.9291999999999994),
+                            base: DVec2(7.7, 7.7),
                             keyframes: [],
                         ),
                     )),
@@ -882,7 +890,7 @@ RenFile(
             ),
             SerdeSlot(
                 value: Some(Node(
-                    name: "eye_l_spark",
+                    name: "eye_l_pupil",
                     parent: None,
                     children: [
                         SerKey(
@@ -924,11 +932,11 @@ RenFile(
                     ),
                     kind: Shape(Ellipse(
                         pos: Animated(
-                            base: DVec2(14.644720000000001, 19.26368),
+                            base: DVec2(16.3804, 20.569599999999998),
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(1.8392, 1.8392),
+                            base: DVec2(3.6189999999999998, 3.6189999999999998),
                             keyframes: [],
                         ),
                     )),
@@ -940,6 +948,118 @@ RenFile(
                     name: "Fill",
                     parent: Some(SerKey(
                         idx: 15,
+                        version: 1,
+                    )),
+                    children: [],
+                    visible: true,
+                    locked: false,
+                    transform: AnimatedTransform(
+                        anchor: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        position: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        scale: Animated(
+                            base: DVec2(100.0, 100.0),
+                            keyframes: [],
+                        ),
+                        rotation: Animated(
+                            base: Angle(0.0),
+                            keyframes: [],
+                        ),
+                        skew: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                        skew_axis: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                    ),
+                    opacity: Animated(
+                        base: 1.0,
+                        keyframes: [],
+                    ),
+                    kind: Style(Fill(
+                        paint: Solid(
+                            color: Animated(
+                                base: Color(
+                                    r: 0.11764705882352941,
+                                    g: 0.16470588235294117,
+                                    b: 0.2901960784313726,
+                                    a: 1.0,
+                                ),
+                                keyframes: [],
+                            ),
+                        ),
+                        rule: NonZero,
+                    )),
+                )),
+                version: 1,
+            ),
+            SerdeSlot(
+                value: Some(Node(
+                    name: "eye_l_spark",
+                    parent: None,
+                    children: [
+                        SerKey(
+                            idx: 18,
+                            version: 1,
+                        ),
+                    ],
+                    visible: true,
+                    locked: false,
+                    transform: AnimatedTransform(
+                        anchor: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        position: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        scale: Animated(
+                            base: DVec2(100.0, 100.0),
+                            keyframes: [],
+                        ),
+                        rotation: Animated(
+                            base: Angle(0.0),
+                            keyframes: [],
+                        ),
+                        skew: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                        skew_axis: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                    ),
+                    opacity: Animated(
+                        base: 1.0,
+                        keyframes: [],
+                    ),
+                    kind: Shape(Ellipse(
+                        pos: Animated(
+                            base: DVec2(15.225400000000002, 19.3376),
+                            keyframes: [],
+                        ),
+                        size: Animated(
+                            base: DVec2(1.694, 1.694),
+                            keyframes: [],
+                        ),
+                    )),
+                )),
+                version: 1,
+            ),
+            SerdeSlot(
+                value: Some(Node(
+                    name: "Fill",
+                    parent: Some(SerKey(
+                        idx: 17,
                         version: 1,
                     )),
                     children: [],
@@ -998,118 +1118,6 @@ RenFile(
                     parent: None,
                     children: [
                         SerKey(
-                            idx: 18,
-                            version: 1,
-                        ),
-                    ],
-                    visible: true,
-                    locked: false,
-                    transform: AnimatedTransform(
-                        anchor: Animated(
-                            base: DVec2(0.0, 0.0),
-                            keyframes: [],
-                        ),
-                        position: Animated(
-                            base: DVec2(0.0, 0.0),
-                            keyframes: [],
-                        ),
-                        scale: Animated(
-                            base: DVec2(100.0, 100.0),
-                            keyframes: [],
-                        ),
-                        rotation: Animated(
-                            base: Angle(0.0),
-                            keyframes: [],
-                        ),
-                        skew: Animated(
-                            base: 0.0,
-                            keyframes: [],
-                        ),
-                        skew_axis: Animated(
-                            base: 0.0,
-                            keyframes: [],
-                        ),
-                    ),
-                    opacity: Animated(
-                        base: 1.0,
-                        keyframes: [],
-                    ),
-                    kind: Shape(Ellipse(
-                        pos: Animated(
-                            base: DVec2(27.7, 20.2),
-                            keyframes: [],
-                        ),
-                        size: Animated(
-                            base: DVec2(8.36, 8.36),
-                            keyframes: [],
-                        ),
-                    )),
-                )),
-                version: 1,
-            ),
-            SerdeSlot(
-                value: Some(Node(
-                    name: "Fill",
-                    parent: Some(SerKey(
-                        idx: 17,
-                        version: 1,
-                    )),
-                    children: [],
-                    visible: true,
-                    locked: false,
-                    transform: AnimatedTransform(
-                        anchor: Animated(
-                            base: DVec2(0.0, 0.0),
-                            keyframes: [],
-                        ),
-                        position: Animated(
-                            base: DVec2(0.0, 0.0),
-                            keyframes: [],
-                        ),
-                        scale: Animated(
-                            base: DVec2(100.0, 100.0),
-                            keyframes: [],
-                        ),
-                        rotation: Animated(
-                            base: Angle(0.0),
-                            keyframes: [],
-                        ),
-                        skew: Animated(
-                            base: 0.0,
-                            keyframes: [],
-                        ),
-                        skew_axis: Animated(
-                            base: 0.0,
-                            keyframes: [],
-                        ),
-                    ),
-                    opacity: Animated(
-                        base: 1.0,
-                        keyframes: [],
-                    ),
-                    kind: Style(Fill(
-                        paint: Solid(
-                            color: Animated(
-                                base: Color(
-                                    r: 0.11764705882352941,
-                                    g: 0.16470588235294117,
-                                    b: 0.2901960784313726,
-                                    a: 1.0,
-                                ),
-                                keyframes: [],
-                            ),
-                        ),
-                        rule: NonZero,
-                    )),
-                )),
-                version: 1,
-            ),
-            SerdeSlot(
-                value: Some(Node(
-                    name: "eye_r_pupil",
-                    parent: None,
-                    children: [
-                        SerKey(
                             idx: 20,
                             version: 1,
                         ),
@@ -1148,11 +1156,11 @@ RenFile(
                     ),
                     kind: Shape(Ellipse(
                         pos: Animated(
-                            base: DVec2(27.56624, 20.60128),
+                            base: DVec2(27.25, 20.2),
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(3.9291999999999994, 3.9291999999999994),
+                            base: DVec2(7.7, 7.7),
                             keyframes: [],
                         ),
                     )),
@@ -1218,7 +1226,7 @@ RenFile(
             ),
             SerdeSlot(
                 value: Some(Node(
-                    name: "eye_r_spark",
+                    name: "eye_r_pupil",
                     parent: None,
                     children: [
                         SerKey(
@@ -1260,11 +1268,11 @@ RenFile(
                     ),
                     kind: Shape(Ellipse(
                         pos: Animated(
-                            base: DVec2(26.31224, 19.26368),
+                            base: DVec2(27.1268, 20.569599999999998),
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(1.8392, 1.8392),
+                            base: DVec2(3.6189999999999998, 3.6189999999999998),
                             keyframes: [],
                         ),
                     )),
@@ -1276,6 +1284,118 @@ RenFile(
                     name: "Fill",
                     parent: Some(SerKey(
                         idx: 21,
+                        version: 1,
+                    )),
+                    children: [],
+                    visible: true,
+                    locked: false,
+                    transform: AnimatedTransform(
+                        anchor: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        position: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        scale: Animated(
+                            base: DVec2(100.0, 100.0),
+                            keyframes: [],
+                        ),
+                        rotation: Animated(
+                            base: Angle(0.0),
+                            keyframes: [],
+                        ),
+                        skew: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                        skew_axis: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                    ),
+                    opacity: Animated(
+                        base: 1.0,
+                        keyframes: [],
+                    ),
+                    kind: Style(Fill(
+                        paint: Solid(
+                            color: Animated(
+                                base: Color(
+                                    r: 0.11764705882352941,
+                                    g: 0.16470588235294117,
+                                    b: 0.2901960784313726,
+                                    a: 1.0,
+                                ),
+                                keyframes: [],
+                            ),
+                        ),
+                        rule: NonZero,
+                    )),
+                )),
+                version: 1,
+            ),
+            SerdeSlot(
+                value: Some(Node(
+                    name: "eye_r_spark",
+                    parent: None,
+                    children: [
+                        SerKey(
+                            idx: 24,
+                            version: 1,
+                        ),
+                    ],
+                    visible: true,
+                    locked: false,
+                    transform: AnimatedTransform(
+                        anchor: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        position: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        scale: Animated(
+                            base: DVec2(100.0, 100.0),
+                            keyframes: [],
+                        ),
+                        rotation: Animated(
+                            base: Angle(0.0),
+                            keyframes: [],
+                        ),
+                        skew: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                        skew_axis: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                    ),
+                    opacity: Animated(
+                        base: 1.0,
+                        keyframes: [],
+                    ),
+                    kind: Shape(Ellipse(
+                        pos: Animated(
+                            base: DVec2(25.971799999999998, 19.3376),
+                            keyframes: [],
+                        ),
+                        size: Animated(
+                            base: DVec2(1.694, 1.694),
+                            keyframes: [],
+                        ),
+                    )),
+                )),
+                version: 1,
+            ),
+            SerdeSlot(
+                value: Some(Node(
+                    name: "Fill",
+                    parent: Some(SerKey(
+                        idx: 23,
                         version: 1,
                     )),
                     children: [],
@@ -1334,7 +1454,7 @@ RenFile(
                     parent: None,
                     children: [
                         SerKey(
-                            idx: 24,
+                            idx: 26,
                             version: 1,
                         ),
                     ],
@@ -1376,11 +1496,11 @@ RenFile(
                             keyframes: [],
                         ),
                         size: Animated(
-                            base: DVec2(10.260000000000002, 4.18),
+                            base: DVec2(9.450000000000001, 3.85),
                             keyframes: [],
                         ),
                         rounded: Animated(
-                            base: 2.09,
+                            base: 1.925,
                             keyframes: [],
                         ),
                     )),
@@ -1391,7 +1511,7 @@ RenFile(
                 value: Some(Node(
                     name: "Fill",
                     parent: Some(SerKey(
-                        idx: 23,
+                        idx: 25,
                         version: 1,
                     )),
                     children: [],

@@ -24,6 +24,10 @@ RenFile(
                     range: (Frame(0), Frame(180)),
                     children: [
                         SerKey(
+                            idx: 7,
+                            version: 1,
+                        ),
+                        SerKey(
                             idx: 5,
                             version: 1,
                         ),
@@ -159,11 +163,134 @@ RenFile(
             ),
             SerdeSlot(
                 value: Some(Node(
-                    name: "tooth",
+                    name: "plate_ink",
                     parent: None,
                     children: [
                         SerKey(
                             idx: 4,
+                            version: 1,
+                        ),
+                    ],
+                    visible: true,
+                    locked: false,
+                    transform: AnimatedTransform(
+                        anchor: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        position: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        scale: Animated(
+                            base: DVec2(100.0, 100.0),
+                            keyframes: [],
+                        ),
+                        rotation: Animated(
+                            base: Angle(0.0),
+                            keyframes: [],
+                        ),
+                        skew: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                        skew_axis: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                    ),
+                    opacity: Animated(
+                        base: 1.0,
+                        keyframes: [],
+                    ),
+                    kind: Shape(Ellipse(
+                        pos: Animated(
+                            base: DVec2(15.0, 26.0),
+                            keyframes: [],
+                        ),
+                        size: Animated(
+                            base: DVec2(25.0, 5.0),
+                            keyframes: [],
+                        ),
+                    )),
+                )),
+                version: 1,
+            ),
+            SerdeSlot(
+                value: Some(Node(
+                    name: "Stroke",
+                    parent: Some(SerKey(
+                        idx: 3,
+                        version: 1,
+                    )),
+                    children: [],
+                    visible: true,
+                    locked: false,
+                    transform: AnimatedTransform(
+                        anchor: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        position: Animated(
+                            base: DVec2(0.0, 0.0),
+                            keyframes: [],
+                        ),
+                        scale: Animated(
+                            base: DVec2(100.0, 100.0),
+                            keyframes: [],
+                        ),
+                        rotation: Animated(
+                            base: Angle(0.0),
+                            keyframes: [],
+                        ),
+                        skew: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                        skew_axis: Animated(
+                            base: 0.0,
+                            keyframes: [],
+                        ),
+                    ),
+                    opacity: Animated(
+                        base: 1.0,
+                        keyframes: [],
+                    ),
+                    kind: Style(Stroke(
+                        paint: Solid(
+                            color: Animated(
+                                base: Color(
+                                    r: 0.5411764705882353,
+                                    g: 0.4196078431372549,
+                                    b: 1.0,
+                                    a: 1.0,
+                                ),
+                                keyframes: [],
+                            ),
+                        ),
+                        width: Animated(
+                            base: 2.0,
+                            keyframes: [],
+                        ),
+                        cap: Round,
+                        join: Round,
+                        dash: None,
+                        miter_limit: Animated(
+                            base: 4.0,
+                            keyframes: [],
+                        ),
+                        profile: None,
+                    )),
+                )),
+                version: 1,
+            ),
+            SerdeSlot(
+                value: Some(Node(
+                    name: "tooth",
+                    parent: None,
+                    children: [
+                        SerKey(
+                            idx: 6,
                             version: 1,
                         ),
                     ],
@@ -232,7 +359,7 @@ RenFile(
                 value: Some(Node(
                     name: "Fill",
                     parent: Some(SerKey(
-                        idx: 3,
+                        idx: 5,
                         version: 1,
                     )),
                     children: [],
@@ -291,7 +418,7 @@ RenFile(
                     parent: None,
                     children: [
                         SerKey(
-                            idx: 6,
+                            idx: 8,
                             version: 1,
                         ),
                     ],
@@ -360,7 +487,7 @@ RenFile(
                 value: Some(Node(
                     name: "Fill",
                     parent: Some(SerKey(
-                        idx: 5,
+                        idx: 7,
                         version: 1,
                     )),
                     children: [],

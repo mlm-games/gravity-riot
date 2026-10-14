@@ -541,7 +541,7 @@ RenFile(
                             ),
                         ),
                         width: Animated(
-                            base: 5.5,
+                            base: 6.5,
                             keyframes: [],
                         ),
                         cap: Round,
@@ -659,8 +659,8 @@ RenFile(
                         paint: Solid(
                             color: Animated(
                                 base: Color(
-                                    r: 0.788235294117647,
-                                    g: 0.7137254901960784,
+                                    r: 0.8392156862745098,
+                                    g: 0.7764705882352941,
                                     b: 1.0,
                                     a: 1.0,
                                 ),
@@ -775,8 +775,8 @@ RenFile(
                         paint: Solid(
                             color: Animated(
                                 base: Color(
-                                    r: 0.788235294117647,
-                                    g: 0.7137254901960784,
+                                    r: 0.8392156862745098,
+                                    g: 0.7764705882352941,
                                     b: 1.0,
                                     a: 1.0,
                                 ),
@@ -891,8 +891,8 @@ RenFile(
                         paint: Solid(
                             color: Animated(
                                 base: Color(
-                                    r: 0.788235294117647,
-                                    g: 0.7137254901960784,
+                                    r: 0.8392156862745098,
+                                    g: 0.7764705882352941,
                                     b: 1.0,
                                     a: 1.0,
                                 ),

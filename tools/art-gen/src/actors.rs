@@ -1,24 +1,99 @@
 use crate::style::{self, Actor};
 
+/// How each enemy breaks its own silhouette. Hue and mass alone are not enough:
+/// five enemies that differ only in colour read as one enemy recoloured, which
+/// is the `duplicate subjects` failure. Accessories are drawn after the ink
+/// ring so they actually read.
+#[derive(Clone, Copy)]
+enum Mark {
+    Ears,
+    Crest,
+    Fin,
+    Horns,
+    Leaf,
+}
+
+impl Mark {
+    /// Accessories straddle the body edge but must stay inside the canvas, so
+    /// every placement is clamped to the 44x44 artboard rather than derived
+    /// from the body diameter, which would push them off the top.
+    fn place(self, a: &mut Actor, d: f64, tint: &str) {
+        let c = 22.0;
+        let clamp_x = |x: f64, w: f64| x.clamp(w * 0.5 + 1.0, c * 2.0 - w * 0.5 - 1.0);
+        let clamp_y = |y: f64, h: f64| y.clamp(h * 0.5 + 1.0, c * 2.0 - h * 0.5 - 1.0);
+        let tint = style::hex(tint);
+        let (w, h) = (d * 0.15, d * 0.30);
+        match self {
+            Self::Ears => {
+                a.pill(
+                    "ear_l",
+                    clamp_x(c - d * 0.30, w),
+                    clamp_y(7.0, h),
+                    w,
+                    h,
+                    tint,
+                );
+                a.pill(
+                    "ear_r",
+                    clamp_x(c + d * 0.30, w),
+                    clamp_y(7.0, h),
+                    w,
+                    h,
+                    tint,
+                );
+            }
+            Self::Crest => {
+                let (w, h) = (d * 0.40, d * 0.24);
+                a.pill("crest", clamp_x(c, w), clamp_y(7.0, h), w, h, tint);
+            }
+            Self::Fin => {
+                let (w, h) = (d * 0.30, d * 0.14);
+                a.pill(
+                    "fin",
+                    clamp_x(c + d * 0.42, w),
+                    clamp_y(20.0, h),
+                    w,
+                    h,
+                    tint,
+                );
+            }
+            Self::Horns => {
+                let (w, h) = (d * 0.13, d * 0.34);
+                a.pill(
+                    "horn_l",
+                    clamp_x(c - d * 0.34, w),
+                    clamp_y(9.0, h),
+                    w,
+                    h,
+                    tint,
+                );
+                a.pill(
+                    "horn_r",
+                    clamp_x(c + d * 0.34, w),
+                    clamp_y(9.0, h),
+                    w,
+                    h,
+                    tint,
+                );
+            }
+            Self::Leaf => {
+                let (w, h) = (d * 0.22, d * 0.36);
+                a.pill("leaf", clamp_x(c, w), clamp_y(9.0, h), w, h, tint);
+            }
+        }
+    }
+}
+
 /// Every arena enemy shares one construction so the series reads as a family,
-/// and differs by hue, mass and one accessory. At the size an enemy occupies
-/// on screen, hue and mass are what actually separate them, so those vary.
-fn enemy(name: &str, body: &str, lit: &str, iris: &str, d: f64, weight: f64, crest: bool) -> Actor {
+/// and differs by mass, mark and ink weight derived from canvas size.
+fn enemy(name: &str, body: &str, lit: &str, iris: &str, d: f64, mark: Mark) -> Actor {
     let mut a = Actor::new(name, 44, 44);
+    let ink = style::ink_weight(44.0);
     a.shadow(22.0, 34.5 + d * 0.05, 24.0, 6.0);
     a.ellipse("body", 22.0, 21.0, d, style::hex(body));
     a.ellipse("highlight", 16.0, 14.5, d * 0.47, style::hex(lit));
-    if crest {
-        a.pill(
-            "crest",
-            22.0,
-            21.0 - d * 0.5,
-            d * 0.34,
-            d * 0.22,
-            style::hex(lit),
-        );
-    }
-    a.ring("outline", 22.0, 21.0, d, weight, style::hex(style::INK));
+    a.ring("outline", 22.0, 21.0, d, ink, style::hex(style::INK));
+    mark.place(&mut a, d, lit);
     let eye = d * 0.22;
     a.eye(
         "eye_l",
@@ -54,9 +129,8 @@ pub fn grunt() -> Actor {
         style::BODY_TAN,
         style::TAN_LIT,
         style::RED,
-        34.0,
-        3.0,
-        false,
+        31.0,
+        Mark::Ears,
     )
 }
 
@@ -67,22 +141,20 @@ pub fn brute() -> Actor {
         style::CORAL,
         style::CORAL_LIT,
         style::CREAM,
-        36.0,
-        3.6,
-        true,
+        33.0,
+        Mark::Crest,
     )
 }
 
-/// Quick and thin, so a swarm reads as mixed rather than uniform.
+/// Quick and thin, with a leading fin, so a swarm reads as mixed.
 pub fn dasher() -> Actor {
     enemy(
         "dasher",
         style::CYAN,
         style::CYAN_LIT,
         style::INK,
-        28.0,
-        2.6,
-        false,
+        26.0,
+        Mark::Fin,
     )
 }
 
@@ -93,9 +165,8 @@ pub fn toper() -> Actor {
         style::GOLD,
         style::GOLD,
         style::INK,
-        38.0,
-        4.0,
-        true,
+        35.0,
+        Mark::Horns,
     )
 }
 
@@ -106,9 +177,8 @@ pub fn sprig() -> Actor {
         style::GREEN,
         style::GREEN_LIT,
         style::INK,
-        30.0,
-        2.8,
-        false,
+        28.0,
+        Mark::Leaf,
     )
 }
 
@@ -123,7 +193,14 @@ pub fn blob() -> Actor {
     a.shadow(31.0, 53.5, 40.0, 9.0);
     a.ellipse("body", 31.0, 31.0, 54.0, style::hex(style::SKY));
     a.ellipse("highlight", 20.0, 17.0, 13.0, style::hex(style::SKY_LIT));
-    a.ring("outline", 31.0, 31.0, 54.0, 4.0, style::hex(style::INK));
+    a.ring(
+        "outline",
+        31.0,
+        31.0,
+        54.0,
+        style::ink_weight(62.0),
+        style::hex(style::INK),
+    );
     a.ellipse(
         "eye_l",
         PUPIL_L.0,
@@ -156,9 +233,16 @@ pub fn blob() -> Actor {
 pub fn warden() -> Actor {
     let mut a = Actor::new("warden", 96, 96);
     a.shadow(48.0, 86.0, 62.0, 12.0);
-    a.ellipse("body", 48.0, 56.0, 76.0, style::hex("#A87CFF"));
-    a.ellipse("highlight", 34.0, 40.0, 32.0, style::hex("#D6C6FF"));
-    a.ring("outline", 48.0, 56.0, 76.0, 5.5, style::hex(style::INK));
+    a.ellipse("body", 48.0, 56.0, 76.0, style::hex(style::VIOLET));
+    a.ellipse("highlight", 34.0, 40.0, 32.0, style::hex(style::VIOLET_LIT));
+    a.ring(
+        "outline",
+        48.0,
+        56.0,
+        76.0,
+        style::ink_weight(96.0),
+        style::hex(style::INK),
+    );
     for (i, x) in [33.0f64, 48.0, 63.0].into_iter().enumerate() {
         a.pill(
             &format!("crown_{i}"),
@@ -166,12 +250,33 @@ pub fn warden() -> Actor {
             16.0,
             12.0,
             22.0,
-            style::hex("#C9B6FF"),
+            style::hex(style::VIOLET_LIT),
         );
     }
-    a.pill("crown_band", 48.0, 27.0, 48.0, 9.0, style::hex("#8A6BFF"));
-    a.eye("eye_l", 34.0, 54.0, 17.0, style::hex("#FFF3D0"), (0.0, 0.4));
-    a.eye("eye_r", 62.0, 54.0, 17.0, style::hex("#FFF3D0"), (0.0, 0.4));
+    a.pill(
+        "crown_band",
+        48.0,
+        27.0,
+        48.0,
+        9.0,
+        style::hex(style::VIOLET_DEEP),
+    );
+    a.eye(
+        "eye_l",
+        34.0,
+        54.0,
+        17.0,
+        style::hex(style::SPARK_CREAM),
+        (0.0, 0.4),
+    );
+    a.eye(
+        "eye_r",
+        62.0,
+        54.0,
+        17.0,
+        style::hex(style::SPARK_CREAM),
+        (0.0, 0.4),
+    );
     style::smile(
         &mut a,
         "mouth",
@@ -180,7 +285,7 @@ pub fn warden() -> Actor {
         30.0,
         11.0,
         style::hex(style::INK),
-        style::hex("#A87CFF"),
+        style::hex(style::VIOLET),
     );
     a
 }
@@ -190,15 +295,24 @@ pub fn warden() -> Actor {
 pub fn spike() -> Actor {
     let mut a = Actor::new("spike", 30, 30);
     a.ellipse_xy("plate", 15.0, 26.0, 30.0, 8.0, style::hex(style::INK));
+    a.ring_xy(
+        "plate_ink",
+        15.0,
+        26.0,
+        25.0,
+        5.0,
+        style::ink_weight(30.0),
+        style::hex(style::VIOLET_DEEP),
+    );
     a.filled_path(
         "tooth",
         style::triangle(15.0, 2.0, 12.5, 26.0),
-        style::hex("#C9D8EE"),
+        style::hex(style::STEEL),
     );
     a.filled_path(
         "shade",
         style::triangle(19.5, 10.0, 6.0, 26.0),
-        style::hex("#9FB4D2"),
+        style::hex(style::STEEL_DEEP),
     );
     a
 }
@@ -209,15 +323,22 @@ pub fn spike() -> Actor {
 pub fn bolt() -> Actor {
     let mut a = Actor::new("bolt", 26, 26);
     a.ellipse("body", 13.0, 13.0, 17.0, style::hex(style::GOLD));
-    a.ellipse("highlight", 9.6, 9.6, 6.4, style::hex("#FFE79A"));
-    a.ring("outline", 13.0, 13.0, 17.0, 3.2, style::hex(style::INK));
+    a.ellipse("highlight", 9.6, 9.6, 6.4, style::hex(style::GOLD_LIT));
+    a.ring(
+        "outline",
+        13.0,
+        13.0,
+        17.0,
+        style::ink_weight(26.0),
+        style::hex(style::INK),
+    );
     a
 }
 
 /// Drawn separately over the player so the sim can slide it with the look
 /// vector; it must stay aligned to the eye centres above.
 pub fn blob_pupils() -> Actor {
-    let mut a = Actor::new("blob_pupils", 62, 62);
+    let mut a = Actor::overlay("blob_pupils", 62, 62);
     for (name, at) in [("pupil_l", PUPIL_L), ("pupil_r", PUPIL_R)] {
         a.ellipse(name, at.0, at.1, PUPIL_D * 0.56, style::hex(style::INK));
     }

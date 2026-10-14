@@ -377,7 +377,7 @@ RenFile(
                             ),
                         ),
                         width: Animated(
-                            base: 3.2,
+                            base: 1.8,
                             keyframes: [],
                         ),
                         cap: Round,

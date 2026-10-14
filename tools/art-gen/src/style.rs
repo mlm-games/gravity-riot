@@ -13,6 +13,28 @@ pub const SKY: &str = "#45C7F5";
 pub const SKY_LIT: &str = "#8FDCFB";
 pub const PINK: &str = "#FF9EB1";
 pub const SHADOW_ALPHA: f64 = 0.13;
+pub const GOLD_LIT: &str = "#FFE79A";
+pub const VIOLET: &str = "#A87CFF";
+pub const VIOLET_LIT: &str = "#D6C6FF";
+pub const VIOLET_DEEP: &str = "#8A6BFF";
+pub const SPARK_CREAM: &str = "#FFF3D0";
+pub const STEEL: &str = "#C9D8EE";
+pub const STEEL_DEEP: &str = "#9FB4D2";
+
+/// Flat vector caps a single asset at a handful of colours; more than this in
+/// one rig means gradient-style blending crept in.
+pub const MAX_COLOURS_PER_RIG: usize = 8;
+
+/// The one ink weight, derived from canvas size instead of chosen per actor.
+/// Deriving it is what stops outline weight drifting between actors, which is
+/// the loudest consistency tell in a flat set.
+pub fn ink_weight(canvas: f64) -> f64 {
+    ((canvas * 0.068) * 10.0).round() / 10.0
+}
+
+pub fn hex_string(rgb: [u8; 3]) -> String {
+    format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])
+}
 pub const GOLD: &str = "#FFC93C";
 pub const CORAL: &str = "#F4716A";
 pub const CORAL_LIT: &str = "#F98A84";
@@ -61,6 +83,10 @@ pub fn hex(value: &str) -> Color {
     Color::rgba(part(0), part(2), part(4), 1.0)
 }
 
+pub fn rgb(colour: Color) -> [f64; 3] {
+    [colour.r, colour.g, colour.b]
+}
+
 pub fn rgba(value: &str, alpha: f64) -> Color {
     let mut c = hex(value);
     c.a = alpha;
@@ -80,6 +106,8 @@ fn num(x: f64) -> Animated<f64> {
 /// re-stroked after it, so every actor is built through this order.
 pub struct Actor {
     pub doc: Document,
+    /// Overlays are drawn on top of another rig and carry no ink of their own.
+    pub is_overlay: bool,
 }
 
 impl Actor {
@@ -89,7 +117,16 @@ impl Actor {
             composition.name = name.to_string();
             composition.size = (width, height);
         }
-        Self { doc }
+        Self {
+            doc,
+            is_overlay: false,
+        }
+    }
+
+    pub fn overlay(name: &str, width: u32, height: u32) -> Self {
+        let mut actor = Self::new(name, width, height);
+        actor.is_overlay = true;
+        actor
     }
 
     /// Index 0 is the top of the z-order stack, so a later shape covers an
@@ -149,6 +186,26 @@ impl Actor {
             NodeKind::Shape(ShapeKind::Ellipse {
                 pos: v2(cx, cy),
                 size: v2(d, d),
+            }),
+        ));
+        self.stroke(id, width, ink);
+    }
+
+    pub fn ring_xy(
+        &mut self,
+        name: &str,
+        cx: f64,
+        cy: f64,
+        w: f64,
+        h: f64,
+        width: f64,
+        ink: Color,
+    ) {
+        let id = self.push(Node::new(
+            name,
+            NodeKind::Shape(ShapeKind::Ellipse {
+                pos: v2(cx, cy),
+                size: v2(w, h),
             }),
         ));
         self.stroke(id, width, ink);
