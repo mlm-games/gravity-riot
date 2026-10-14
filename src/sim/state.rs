@@ -6,16 +6,23 @@ use super::platform::Platform;
 use super::save::SaveGame;
 
 pub const WORLD: [f32; 2] = [960.0, 540.0];
-pub const RUN_SECONDS: f32 = 60.0;
-pub const REVIVE_SECONDS: f32 = 15.0;
+/// Poki's published target is a core loop of about three minutes, not a
+/// one-minute attempt: a loop under that never clears the engagement gate, and
+/// the session is several loops long. A run is therefore a climb through
+/// several floors, with each clear banking time back.
+pub const RUN_SECONDS: f32 = 120.0;
+pub const REVIVE_SECONDS: f32 = 25.0;
 
 /// A run is a climb: clear every enemy in a room to bank time and move up.
 /// Clearing the last one wins the run, so there is a finish line to chase
 /// rather than only a clock running down.
-pub const ROOMS: usize = 6;
-pub const ROOM_BONUS: f32 = 6.0;
+pub const ROOMS: usize = 8;
+pub const ROOM_BONUS: f32 = 12.0;
 pub const ROOM_SCORE: i32 = 250;
 pub const ROOM_STEP: usize = 2;
+
+/// The last third of a run is where the clock starts biting.
+pub const RUSH_AT: f32 = 45.0;
 
 pub const PLAYER_R: f32 = 16.0;
 pub const PLAYER_SPEED: f32 = 300.0;
@@ -214,6 +221,17 @@ pub fn hazards_for(room: usize, field: &Field) -> Vec<Band> {
         1 => vec![horizontal(half), horizontal(h - half)],
         2 => vec![vertical(half), horizontal(h - half)],
         _ => vec![vertical(w - half), horizontal(half)],
+    }
+}
+
+/// The name for a floor's hazard layout. Shown for the floor the player has not
+/// reached yet, because a run with nothing to aim at is a run they leave.
+pub fn floor_name(room: usize) -> &'static str {
+    match room % 4 {
+        0 => "SIDE WALLS",
+        1 => "CEILING + FLOOR",
+        2 => "LEFT + FLOOR",
+        _ => "RIGHT + CEILING",
     }
 }
 

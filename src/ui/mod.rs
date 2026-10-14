@@ -75,6 +75,9 @@ pub struct SharedUi {
     pub slains: i32,
     pub room: usize,
     pub won: bool,
+    pub next_floor: &'static str,
+    pub rushing: bool,
+    pub boss_hp: Option<(i32, i32)>,
     pub gravity: GravityDir,
     pub flip_ready: bool,
     pub enemies_left: usize,
@@ -121,6 +124,9 @@ impl Default for SharedUi {
             slains: 0,
             room: 0,
             won: false,
+            next_floor: "SIDE WALLS",
+            rushing: false,
+            boss_hp: None,
             gravity: GravityDir::Down,
             flip_ready: true,
             enemies_left: 0,
@@ -149,6 +155,20 @@ pub fn sync_shared_ui(world: &mut World, ui: &mut SharedUi) {
     ui.slains = run.slains;
     ui.room = run.room + 1;
     ui.won = run.won;
+    ui.next_floor = crate::sim::state::floor_name(run.room + 1);
+    ui.rushing = run.run_time_left < crate::sim::state::RUSH_AT;
+    let boss_engaged = world
+        .get_resource::<crate::sim::state::BossState>()
+        .is_some_and(|b| b.engaged);
+    if boss_engaged {
+        let mut q = world.query::<&crate::sim::state::Boss>();
+        ui.boss_hp = q
+            .iter(world)
+            .find(|b| b.alive())
+            .map(|b| (b.hp, crate::sim::state::BOSS_HP));
+    } else {
+        ui.boss_hp = None;
+    }
     if let Some(gravity) = world.get_resource::<Gravity>() {
         ui.gravity = gravity.dir;
         ui.flip_ready = gravity.ready();

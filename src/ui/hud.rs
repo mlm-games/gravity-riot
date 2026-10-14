@@ -27,7 +27,7 @@ pub fn compose(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
         chip_view(
             "TIME",
             &format!("{:02}", ui.time_left.ceil().max(0.0) as i32),
-            CREAM,
+            if ui.rushing { CORAL } else { CREAM },
             s,
         ),
         chip_view("LEFT", &ui.enemies_left.to_string(), CREAM, s),
@@ -83,7 +83,70 @@ pub fn compose(ui: &SharedUi, s: f32, vp: [f32; 2], sink: &Sink) -> View {
         ),
         icon_button("menu", s, UiAction::Menu, sink, false),
     ));
-    ZStack(Modifier::new().fill_max_size()).child(vec![chips, cluster, flip_pad])
+    let mut layers = vec![chips, cluster, flip_pad];
+    if let Some((hp, max)) = ui.boss_hp {
+        layers.push(boss_bar(vp, s, hp, max));
+    } else {
+        layers.push(tease(vp, s, ui));
+    }
+    ZStack(Modifier::new().fill_max_size()).child(layers)
+}
+
+/// Teases the next floor. A run that tells you nothing about what one more
+/// clear buys is a run the player has no reason to stay in.
+fn tease(vp: [f32; 2], s: f32, ui: &SharedUi) -> View {
+    RBox(
+        rect(vp, s, [0.5, 1.0, 0.5, 1.0], [-170.0, -140.0, 170.0, -104.0])
+            .hit_passthrough()
+            .align_items(AlignItems::CENTER)
+            .justify_content(JustifyContent::CENTER),
+    )
+    .child(label(
+        Modifier::new().alpha(0.75),
+        &format!("NEXT · {}", ui.next_floor),
+        17.0,
+        CREAM,
+        s,
+    ))
+}
+
+fn boss_bar(vp: [f32; 2], s: f32, hp: i32, max: i32) -> View {
+    let filled = if max > 0 { hp as f32 / max as f32 } else { 0.0 };
+    RBox(
+        rect(vp, s, [0.5, 1.0, 0.5, 1.0], [-150.0, -140.0, 150.0, -106.0])
+            .hit_passthrough()
+            .align_items(AlignItems::CENTER)
+            .justify_content(JustifyContent::CENTER),
+    )
+    .child(
+        Column(
+            Modifier::new()
+                .gap(Dp(4.0 * s))
+                .align_items(AlignItems::CENTER),
+        )
+        .child((
+            label(Modifier::new(), "WARDEN", 16.0, CREAM, s),
+            RBox(
+                Modifier::new()
+                    .width(Dp(260.0 * s))
+                    .height(Dp(16.0 * s))
+                    .background(INK)
+                    .border(Dp(2.5 * s), INK, Dp(9.0 * s))
+                    .hit_passthrough(),
+            )
+            .child(
+                RBox(
+                    Modifier::new()
+                        .width(Dp(260.0 * s * filled))
+                        .height(Dp(16.0 * s))
+                        .background(if hp <= 3 { CORAL } else { GRAVITY })
+                        .clip_rounded(Dp(7.0 * s))
+                        .hit_passthrough(),
+                )
+                .child(Spacer()),
+            ),
+        )),
+    )
 }
 
 fn lock_push(sink: &Sink, action: UiAction) {

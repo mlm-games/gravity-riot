@@ -1241,6 +1241,70 @@ mod arena_tests {
     }
 
     #[test]
+    fn a_clean_run_lasts_about_three_minutes() {
+        let budget = crate::sim::state::RUN_SECONDS
+            + crate::sim::state::ROOM_BONUS * (crate::sim::state::ROOMS - 1) as f32;
+        assert!(
+            (150.0..=230.0).contains(&budget),
+            "a full climb should sit near poki's three-minute loop, got {budget}s"
+        );
+        let opening = crate::sim::state::RUN_SECONDS;
+        assert!(
+            (90.0..=150.0).contains(&opening),
+            "the opening budget must hold a session, not a single attempt, got {opening}s"
+        );
+    }
+
+    #[test]
+    fn clearing_a_floor_teases_the_next_one() {
+        for room in 0..crate::sim::state::ROOMS - 1 {
+            let name = crate::sim::state::floor_name(room + 1);
+            assert!(!name.is_empty(), "floor {room} tease is blank");
+            assert_ne!(
+                name, "",
+                "a blank tease tells the player nothing about what they are buying"
+            );
+        }
+    }
+
+    #[test]
+    fn the_clock_warns_before_it_decides_the_run() {
+        let mut world = test_world();
+        world.init_resource::<crate::sim::state::Transition>();
+        world.resource_mut::<RunState>().run_time_left = crate::sim::state::RUSH_AT + 5.0;
+        let mut ui = crate::ui::SharedUi::default();
+        crate::ui::sync_shared_ui(&mut world, &mut ui);
+        assert!(!ui.rushing, "a comfortable clock must not read as a rush");
+
+        world.resource_mut::<RunState>().run_time_left = crate::sim::state::RUSH_AT - 5.0;
+        crate::ui::sync_shared_ui(&mut world, &mut ui);
+        assert!(ui.rushing, "the last stretch should be flagged");
+    }
+
+    #[test]
+    fn the_boss_reports_its_health_so_the_margin_is_visible() {
+        let mut world = test_world();
+        world.init_resource::<crate::sim::state::BossState>();
+        crate::sim::state::spawn_boss(&mut world);
+        let mut ui = crate::ui::SharedUi::default();
+        crate::ui::sync_shared_ui(&mut world, &mut ui);
+        let (hp, max) = ui
+            .boss_hp
+            .expect("an engaged boss should show a health bar");
+        assert_eq!(max, crate::sim::state::BOSS_HP);
+        assert_eq!(hp, crate::sim::state::BOSS_HP);
+
+        for mut b in world
+            .query::<&mut crate::sim::state::Boss>()
+            .iter_mut(&mut world)
+        {
+            b.hp = 2;
+        }
+        crate::ui::sync_shared_ui(&mut world, &mut ui);
+        assert_eq!(ui.boss_hp.expect("still engaged").0, 2);
+    }
+
+    #[test]
     fn a_phone_in_portrait_is_asked_to_rotate() {
         let ui = |x, y| SharedUi {
             viewport: Vec2::new(x, y),

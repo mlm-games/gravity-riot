@@ -151,6 +151,10 @@ impl App {
                 .world
                 .resource_mut::<sim_platform::Platform>()
                 .loading_finished();
+            // Poki's guidance is that a title screen before the first action is
+            // a leak: the first ten seconds decide whether the player stays, and
+            // their reference game opens straight into play.
+            state::begin(&mut self.sim.world, state::PendingAction::Start);
         }
         if !self.platform.suspends_gameplay() {
             for action in drain_actions(&mut self.sim.world) {
