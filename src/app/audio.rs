@@ -18,10 +18,12 @@ impl SfxCue {
             Self::Crush => "crush",
             Self::Hurt => "hurt",
             Self::Shoot => "shoot",
+            Self::Clang => "clang",
+            Self::Alarm => "alarm",
         }
     }
 
-    const ALL: [SfxCue; 8] = [
+    const ALL: [SfxCue; 10] = [
         SfxCue::Pickup,
         SfxCue::Ui,
         SfxCue::Death,
@@ -30,6 +32,8 @@ impl SfxCue {
         SfxCue::Crush,
         SfxCue::Hurt,
         SfxCue::Shoot,
+        SfxCue::Clang,
+        SfxCue::Alarm,
     ];
 }
 
@@ -85,6 +89,8 @@ fn render_blip(cue: SfxCue, rng: &mut Rng) -> Vec<f32> {
         SfxCue::Crush => (5000, 110.0, 42.0, 0.40, 0.50),
         SfxCue::Hurt => (1800, 180.0, 80.0, 0.18, 0.24),
         SfxCue::Shoot => (1400, 1200.0, 520.0, 0.13, 0.10),
+        SfxCue::Clang => (2600, 2100.0, 1240.0, 0.42, 0.28),
+        SfxCue::Alarm => (4200, 340.0, 620.0, 0.20, 0.02),
     };
     let jitter = 0.98 + 0.04 * rng.randf();
     let mut out = Vec::with_capacity(frames);

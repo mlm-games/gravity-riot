@@ -1,3 +1,6 @@
+use renamite_geometry::{Anchor, VectorPath};
+use renamite_model::Color;
+
 use crate::style::{self, Actor};
 
 /// How each enemy breaks its own silhouette. Hue and mass alone are not enough:
@@ -188,19 +191,26 @@ pub const PUPIL_L: (f64, f64) = (23.0, 28.0);
 pub const PUPIL_R: (f64, f64) = (39.0, 28.0);
 pub const PUPIL_D: f64 = 14.0;
 
+/// The player is the hero asset, so it carries the fullest construction of
+/// any actor: a wrapped under-shade for volume, a wide top light, a white
+/// glint for gloss, cheeks, and the biggest ink ring and eyes in the set.
 pub fn blob() -> Actor {
     let mut a = Actor::new("blob", 62, 62);
-    a.shadow(31.0, 53.5, 40.0, 9.0);
-    a.ellipse("body", 31.0, 31.0, 54.0, style::hex(style::SKY));
-    a.ellipse("highlight", 20.0, 17.0, 13.0, style::hex(style::SKY_LIT));
+    a.shadow(31.0, 52.0, 40.0, 9.0);
+    a.ellipse("body", 31.0, 30.0, 56.0, style::hex(style::SKY));
+    a.ellipse("shade", 31.0, 37.0, 44.0, style::hex(style::SKY_DEEP));
+    a.ellipse("highlight", 20.5, 15.5, 26.0, style::hex(style::SKY_LIT));
     a.ring(
         "outline",
         31.0,
-        31.0,
-        54.0,
+        30.0,
+        56.0,
         style::ink_weight(62.0),
         style::hex(style::INK),
     );
+    a.ellipse("cheek_l", 13.5, 37.5, 8.5, style::hex(style::PINK));
+    a.ellipse("cheek_r", 48.5, 37.5, 8.5, style::hex(style::PINK));
+    a.ellipse("glossy", 42.5, 10.5, 6.0, Color::rgba(1.0, 1.0, 1.0, 1.0));
     a.ellipse(
         "eye_l",
         PUPIL_L.0,
@@ -219,11 +229,11 @@ pub fn blob() -> Actor {
         &mut a,
         "mouth",
         31.0,
-        43.0,
-        18.0,
-        8.0,
+        42.0,
+        20.0,
+        9.0,
         style::hex(style::PINK),
-        style::hex(style::SKY),
+        style::hex(style::SKY_DEEP),
     );
     a
 }
@@ -291,7 +301,8 @@ pub fn warden() -> Actor {
 }
 
 /// One spike tile. Tiled along a wall by the game, so a band of any length
-/// costs a single rig.
+/// costs a single rig. A coral tip chip is the danger accent: the band also
+/// reads through its plate, so both cues point the same way.
 pub fn spike() -> Actor {
     let mut a = Actor::new("spike", 30, 30);
     a.ellipse_xy("plate", 15.0, 26.0, 30.0, 8.0, style::hex(style::INK));
@@ -314,22 +325,122 @@ pub fn spike() -> Actor {
         style::triangle(19.5, 10.0, 6.0, 26.0),
         style::hex(style::STEEL_DEEP),
     );
+    a.filled_path(
+        "tip",
+        style::triangle(15.0, 2.0, 4.4, 11.0),
+        style::hex(style::CORAL),
+    );
+    a.filled_path(
+        "edge",
+        style::triangle(9.8, 3.4, 2.2, 22.0),
+        Color::rgba(1.0, 1.0, 1.0, 1.0),
+    );
     a
 }
 
-/// The projectile: a bolt that carries the current pull, so flipping gravity
+/// The projectile: a corona that carries the current pull, so flipping gravity
 /// mid-flight bends its path. That coupling is the reason the weapon exists
-/// instead of a plain gun.
+/// instead of a plain gun. Six flat spikes around a hot core read as an energy
+/// shot at 17 px, where a plain disc would read as a coin.
 pub fn bolt() -> Actor {
-    let mut a = Actor::new("bolt", 26, 26);
-    a.ellipse("body", 13.0, 13.0, 17.0, style::hex(style::GOLD));
-    a.ellipse("highlight", 9.6, 9.6, 6.4, style::hex(style::GOLD_LIT));
+    let mut a = Actor::new("bolt", 30, 30);
+    a.filled_path(
+        "corona",
+        style::star(15.0, 15.0, 14.0, 7.0, 6, 0.52),
+        style::hex(style::VIOLET),
+    );
+    a.ellipse("body", 15.0, 15.0, 16.0, style::hex(style::GOLD));
+    a.ellipse("highlight", 11.6, 11.6, 6.0, style::hex(style::GOLD_LIT));
     a.ring(
         "outline",
-        13.0,
-        13.0,
-        17.0,
-        style::ink_weight(26.0),
+        15.0,
+        15.0,
+        16.0,
+        style::ink_weight(30.0),
+        style::hex(style::INK),
+    );
+    a
+}
+
+/// Score cores are the only pickup, so they have to outshine the arena: a
+/// faceted gold face, a cream star mark, and a white glint.
+pub fn coin() -> Actor {
+    let mut a = Actor::new("coin", 30, 30);
+    a.shadow(15.0, 25.0, 15.0, 4.0);
+    a.ellipse("body", 15.0, 14.0, 23.0, style::hex(style::GOLD));
+    a.ellipse("facet", 15.0, 14.0, 15.0, style::hex(style::GOLD_DEEP));
+    a.filled_path(
+        "mark",
+        style::star(15.0, 14.0, 5.2, 2.5, 4, 0.0),
+        style::hex(style::CREAM),
+    );
+    a.ellipse("glossy", 9.8, 7.8, 4.2, Color::rgba(1.0, 1.0, 1.0, 1.0));
+    a.ring(
+        "outline",
+        15.0,
+        14.0,
+        23.0,
+        style::ink_weight(30.0),
+        style::hex(style::INK),
+    );
+    a
+}
+
+/// The kill pop. Shards and sparks are drawn back to front so the cream core
+/// sits over the ragged inner radius, and the rig is drawn scaled up while
+/// fading, so nothing here needs its own alpha.
+pub fn burst() -> Actor {
+    let mut a = Actor::new("burst", 44, 44);
+    for i in 0..8 {
+        let angle = std::f64::consts::FRAC_PI_4 * i as f64;
+        let spread = 0.30;
+        let tip = (
+            22.0 + 20.5 * angle.cos(),
+            22.0 + 20.5 * angle.sin(),
+        );
+        let b1 = (
+            22.0 + 9.5 * (angle - spread).cos(),
+            22.0 + 9.5 * (angle - spread).sin(),
+        );
+        let b2 = (
+            22.0 + 9.5 * (angle + spread).cos(),
+            22.0 + 9.5 * (angle + spread).sin(),
+        );
+        let fill = if i % 2 == 0 {
+            style::hex(style::GOLD)
+        } else {
+            style::hex(style::CORAL)
+        };
+        a.filled_path(
+            &format!("shard_{i}"),
+            VectorPath {
+                anchors: vec![
+                    Anchor::corner(glam::DVec2::new(tip.0, tip.1)),
+                    Anchor::corner(glam::DVec2::new(b1.0, b1.1)),
+                    Anchor::corner(glam::DVec2::new(b2.0, b2.1)),
+                ],
+                closed: true,
+            },
+            fill,
+        );
+    }
+    for i in 0..4 {
+        let angle = std::f64::consts::FRAC_PI_4 * (3 + 2 * i) as f64;
+        a.ellipse(
+            &format!("spark_{i}"),
+            22.0 + 15.5 * angle.cos(),
+            22.0 + 15.5 * angle.sin(),
+            3.4,
+            style::hex(style::VIOLET),
+        );
+    }
+    a.ellipse("body", 22.0, 22.0, 14.0, style::hex(style::CREAM));
+    a.ring(
+        "outline",
+        22.0,
+        22.0,
+        14.0,
+        style::ink_weight(44.0),
         style::hex(style::INK),
     );
     a
@@ -370,6 +481,8 @@ pub fn all() -> Vec<(&'static str, Actor)> {
         ("blob_pupils", blob_pupils()),
         ("bolt", bolt()),
         ("spike", spike()),
+        ("coin", coin()),
+        ("burst", burst()),
         ("warden", warden()),
     ]
 }

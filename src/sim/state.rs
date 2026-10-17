@@ -46,6 +46,10 @@ pub const CRUSH_SPEED: f32 = 430.0;
 pub const SHOT_R: f32 = 7.0;
 pub const SHOT_SPEED: f32 = 620.0;
 pub const SHOT_LIFE: f32 = 2.4;
+/// Impact feedback timing: how fast a shake drains and how long a landing
+/// squash holds before the body springs back.
+pub const SHAKE_FADE: f32 = 2.2;
+pub const ARENA_LAND_FADE: f32 = 4.0;
 pub const FIRE_COOLDOWN: f32 = 0.22;
 pub const SHOT_PULL: f32 = 0.55;
 pub const SHOT_KICK: f32 = 0.4;
@@ -60,6 +64,40 @@ pub struct Shot {
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct Weapon {
     pub cooldown: f32,
+}
+
+/// A wall-mounted striker that races along one wall, taller than a jump.
+/// `wall` is the floor it hugs and `dir` is which way along the wall it
+/// travels; both are frozen at spawn, so it keeps sweeping the wall it was
+/// born on even if gravity moves. Changing walls is the dodge.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Sweep {
+    pub pos: Vec2,
+    pub wall: GravityDir,
+    pub dir: f32,
+    pub warn: f32,
+}
+
+pub const SWEEP_HEIGHT: f32 = 122.0;
+pub const SWEEP_THICK: f32 = 26.0;
+pub const SWEEP_SPEED: f32 = 700.0;
+pub const SWEEP_WARN: f32 = 0.9;
+pub const SWEEP_PERIOD: f32 = 6.5;
+pub const SWEEP_FIRST: f32 = 3.4;
+/// The bolt has to travel at least this much of the way the plate faces for
+/// the hit to count as landing behind it. Zero would let a bolt clipping the
+/// plate edge count as a kill.
+pub const PLATE_BITE: f32 = 0.15;
+
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct SweepClock {
+    pub next: f32,
+}
+
+impl Default for SweepClock {
+    fn default() -> Self {
+        Self { next: SWEEP_FIRST }
+    }
 }
 
 pub const CORE_R: f32 = 9.0;
@@ -127,6 +165,8 @@ pub struct RunState {
     pub slains: i32,
     pub room: usize,
     pub won: bool,
+    pub shake: f32,
+    pub shake_t: f32,
 }
 
 impl RunState {
@@ -157,6 +197,8 @@ impl Default for RunState {
             slains: 0,
             room: 0,
             won: false,
+            shake: 0.0,
+            shake_t: 0.0,
         }
     }
 }
@@ -164,6 +206,12 @@ impl Default for RunState {
 impl RunState {
     pub fn playing(&self) -> bool {
         self.phase == Phase::Playing && !self.paused
+    }
+
+    /// Impacts accumulate so a moment that lands two hits at once shakes
+    /// once, harder; the renderer decays the sum.
+    pub fn add_shake(&mut self, amount: f32) {
+        self.shake = (self.shake + amount).min(1.6);
     }
 
     pub fn transitional(&self) -> bool {
@@ -181,6 +229,7 @@ pub struct PlayerBody {
     pub vel: Vec2,
     pub look: Vec2,
     pub grounded: bool,
+    pub land_pop: f32,
 }
 
 /// A spike band pinned to one arena wall. Flipping is what puts you against a
@@ -306,6 +355,7 @@ pub struct EnemyBody {
     pub pos: Vec2,
     pub vel: Vec2,
     pub kind: EnemyKind,
+    pub age: f32,
 }
 
 /// The roster. Each kind pairs a rig with a chase speed and a body radius, so
@@ -328,6 +378,21 @@ impl EnemyKind {
         Self::Toper,
         Self::Sprig,
     ];
+
+    /// The face the steel plate covers. A bolt only bites an armoured enemy
+    /// when it travels the way the plate faces, so the plate decides which
+    /// wall the enemy has to be pinned against: plates out of the bolt's
+    /// axis are the reason to flip. `None` is the unarmoured runner the
+    /// player can always fall back on.
+    pub fn plate(self) -> Option<GravityDir> {
+        match self {
+            Self::Grunt => Some(GravityDir::Down),
+            Self::Brute => Some(GravityDir::Up),
+            Self::Dasher => Some(GravityDir::Left),
+            Self::Toper => Some(GravityDir::Right),
+            Self::Sprig => None,
+        }
+    }
 
     pub fn speed_scale(self) -> f32 {
         match self {
@@ -568,6 +633,8 @@ pub enum SfxCue {
     Crush,
     Hurt,
     Shoot,
+    Clang,
+    Alarm,
 }
 
 pub fn start_run(world: &mut World) {
@@ -793,6 +860,11 @@ pub fn clear_actors(world: &mut World) {
     for entity in marked_entities::<Shot>(world) {
         world.entity_mut(entity).despawn();
     }
+    for entity in marked_entities::<Sweep>(world) {
+        world.entity_mut(entity).despawn();
+    }
+    world.init_resource::<SweepClock>();
+    *world.resource_mut::<SweepClock>() = SweepClock::default();
     clear_boss(world);
 }
 
@@ -801,6 +873,9 @@ fn clear_enemies(world: &mut World) {
         world.entity_mut(entity).despawn();
     }
     for entity in marked_entities::<Shot>(world) {
+        world.entity_mut(entity).despawn();
+    }
+    for entity in marked_entities::<Sweep>(world) {
         world.entity_mut(entity).despawn();
     }
 }
@@ -817,6 +892,7 @@ pub fn spawn_world(world: &mut World) {
         vel: Vec2::ZERO,
         look: Vec2::ZERO,
         grounded: false,
+        land_pop: 0.0,
     });
     spawn_enemy_wave(world, ENEMY_COUNT);
     world.resource_mut::<BossState>().engaged = false;
@@ -838,6 +914,7 @@ pub fn spawn_enemy_wave(world: &mut World, count: usize) {
             pos,
             vel: Vec2::ZERO,
             kind: EnemyKind::pick(&mut rng),
+            age: 0.0,
         });
     }
 }
@@ -1040,6 +1117,7 @@ mod wipe_tests {
             pos: Vec2::new(10.0, 10.0),
             vel: Vec2::ZERO,
             kind: EnemyKind::Grunt,
+            age: 0.0,
         });
         world.spawn(Core {
             pos: Vec2::new(20.0, 20.0),

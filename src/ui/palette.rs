@@ -1,4 +1,5 @@
 use super::UiAction;
+use glam::Vec2;
 use repose_core::prelude::{Color, Modifier, StateColors, View};
 use repose_core::text::TextAlign;
 use repose_core::{AlignItems, Dp, JustifyContent, PaddingValues, Sp};
@@ -24,6 +25,13 @@ pub const FONT: &str = "Fredoka";
 pub const GRAVITY: Color = Color(0xA8, 0x7C, 0xFF, 0xFF);
 pub const HP_FULL: Color = Color(0x7B, 0xD8, 0x8F, 0xFF);
 pub const HP_LOW: Color = Color(0xF4, 0x71, 0x6A, 0xFF);
+/// Armour plates: steel reads as "not a target" against every enemy body hue.
+pub const STEEL: Color = Color(0xC9, 0xD8, 0xEE, 0xFF);
+pub const STEEL_DEEP: Color = Color(0x9F, 0xB4, 0xD2, 0xFF);
+/// The arena frame the actors stand on. Warm earth against the dusk sky, so
+/// the floor line reads at a glance whichever wall gravity calls the floor.
+pub const ARENA: Color = Color(0xC9, 0x80, 0x3F, 0xFF);
+pub const ARENA_DARK: Color = Color(0x8C, 0x4A, 0x2F, 0xFF);
 
 pub fn mix(a: Color, b: Color, t: f32) -> Color {
     let t = t.clamp(0.0, 1.0);
@@ -62,6 +70,18 @@ pub fn chip(bg: Color, s: f32) -> Modifier {
             top: Dp(6.0 * s),
             bottom: Dp(6.0 * s),
         })
+}
+
+/// A stroked circle used for telegraphs: an empty ring reads as a warning
+/// without painting over whatever it surrounds.
+pub fn ring(vp: [f32; 2], s: f32, at: Vec2, r: f32, width: f32, color: Color) -> View {
+    RBox(
+        rect(vp, s, [0.0; 4], [at.x - r, at.y - r, at.x + r, at.y + r])
+            .border(Dp(width * s), color, Dp(r * s))
+            .background(Color(0, 0, 0, 0))
+            .hit_passthrough(),
+    )
+    .child(Spacer())
 }
 
 pub fn chunky(bg: Color, pad_x: f32, pad_y: f32, s: f32) -> Modifier {

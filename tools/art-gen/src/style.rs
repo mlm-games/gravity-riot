@@ -11,6 +11,8 @@ pub const TAN_LIT: &str = "#FBF6EC";
 pub const RED: &str = "#E0523D";
 pub const SKY: &str = "#45C7F5";
 pub const SKY_LIT: &str = "#8FDCFB";
+pub const SKY_DEEP: &str = "#2F9CCB";
+pub const GOLD_DEEP: &str = "#E39A16";
 pub const PINK: &str = "#FF9EB1";
 pub const SHADOW_ALPHA: f64 = 0.13;
 pub const GOLD_LIT: &str = "#FFE79A";
@@ -71,6 +73,26 @@ pub fn triangle(cx: f64, tip_y: f64, half_w: f64, base_y: f64) -> VectorPath {
             Anchor::corner(left),
             Anchor::corner(right),
         ],
+        closed: true,
+    }
+}
+
+/// An n-point star, or one shard when called through a single wedge. All
+/// anchors are corners: a flat star with soft curves stops reading as an
+/// impact at the sizes props are drawn.
+pub fn star(cx: f64, cy: f64, outer: f64, inner: f64, points: usize, rotate: f64) -> VectorPath {
+    let step = std::f64::consts::TAU / (2 * points) as f64;
+    let mut anchors = Vec::with_capacity(2 * points);
+    for i in 0..(2 * points) {
+        let r = if i % 2 == 0 { outer } else { inner };
+        let angle = rotate + step * i as f64;
+        anchors.push(Anchor::corner(glam::DVec2::new(
+            cx + r * angle.cos(),
+            cy + r * angle.sin(),
+        )));
+    }
+    VectorPath {
+        anchors,
         closed: true,
     }
 }

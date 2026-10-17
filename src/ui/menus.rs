@@ -15,6 +15,12 @@ pub fn compose_main(ui: &SharedUi, s: f32, sink: &Sink) -> View {
         centered("GRAVITY RIOT", 62.0, s),
         centered("FLIP THE FLOOR. CRUSH THE SWARM.", 18.0, s),
         centered(
+            "STEEL PLATES CLANG: BOLTS BITE THE OPEN SIDE ONLY.",
+            15.0,
+            s,
+        ),
+        centered("WHEN THE STRIKE COMES, CHANGE WALLS.", 15.0, s),
+        centered(
             "A/D MOVE · SPACE JUMP · F FIRE · Q/E FLIP · 1-4 PULL",
             15.0,
             s,

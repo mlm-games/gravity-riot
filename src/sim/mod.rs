@@ -10,12 +10,14 @@ use glam::Vec2;
 use crate::sim::gravity::{Gravity, GravityDir};
 use crate::sim::rng::Rng;
 use crate::sim::state::{
-    BOSS_HIT_SCORE, BOSS_R, BOSS_SLAM, BOSS_SLAM_RANGE, BOSS_SPEED, BURST_LIFE, CORE_LIFE, CORE_R,
-    CRUSH_SPEED, Core, ENEMY_FRICTION, ENEMY_R, ENEMY_SPEED, EnemyBody, FIRE_COOLDOWN, FireLatch,
-    FlipLatch, GRAVITY_ACCEL, HURT_INVULN, Hazards, InputState, JUMP_SPEED, JumpLatch, LOOK_LERP,
-    PLAYER_ACCEL, PLAYER_FRICTION, PLAYER_R, PLAYER_SPEED, POP_LIFE, PendingFlip, PlayerBody, Pops,
-    RunState, SHOT_KICK, SHOT_LIFE, SHOT_PULL, SHOT_R, SHOT_SPEED, SPIKE_INSET, SfxCue, Shot,
-    SpawnRng, Weapon, end_run, player_entity, queue_sfx,
+    ARENA_LAND_FADE, BOSS_HIT_SCORE, BOSS_R, BOSS_SLAM, BOSS_SLAM_RANGE, BOSS_SPEED, BURST_LIFE,
+    CORE_LIFE, CORE_R, CRUSH_SPEED, Core, ENEMY_FRICTION, ENEMY_R, ENEMY_SPEED, EnemyBody,
+    FIRE_COOLDOWN, FireLatch, FlipLatch, GRAVITY_ACCEL, HURT_INVULN, Hazards, InputState,
+    JUMP_SPEED, JumpLatch, LOOK_LERP, PLATE_BITE, PLAYER_ACCEL, PLAYER_FRICTION, PLAYER_R,
+    PLAYER_SPEED, POP_LIFE, PendingFlip, PlayerBody, Pops, RunState, SHAKE_FADE, SHOT_KICK,
+    SHOT_LIFE, SHOT_PULL, SHOT_R, SHOT_SPEED, SPIKE_INSET, SWEEP_HEIGHT, SWEEP_PERIOD, SWEEP_SPEED,
+    SWEEP_THICK, SWEEP_WARN, SfxCue, Shot, SpawnRng, Sweep, SweepClock, Weapon, end_run,
+    player_entity, queue_sfx,
 };
 use crate::sim::state::{Boss, clear_boss};
 
@@ -30,6 +32,7 @@ pub fn build_schedule() -> Schedule {
             gravity_system,
             integrate_system,
             walls_system,
+            sweep_system,
             shots_system,
             cores_system,
             pops_system,
@@ -190,11 +193,13 @@ fn integrate_system(world: &mut World) {
         if let Some(mut player) = entity_mut.get_mut::<PlayerBody>() {
             let step = player.vel * dt;
             player.pos += step;
+            player.land_pop = (player.land_pop - dt * ARENA_LAND_FADE).max(0.0);
         }
     }
     for mut enemy in world.query::<&mut EnemyBody>().iter_mut(world) {
         let step = enemy.vel * dt;
         enemy.pos += step;
+        enemy.age += dt;
     }
     for mut core in world.query::<&mut Core>().iter_mut(world) {
         core.age += dt;
@@ -293,15 +298,39 @@ fn shots_system(world: &mut World) {
         hits
     };
 
+    let mut killed = false;
     for (bolt, enemy, at) in &hits {
+        let kind = world
+            .get::<EnemyBody>(*enemy)
+            .map(|e| e.kind)
+            .unwrap_or_default();
+        let vel = world.get::<Shot>(*bolt).map(|s| s.vel).unwrap_or_default();
+        // The plate turns a hit into a clang unless the bolt is coming from
+        // behind it: travelling the way the plate faces is what counts, and
+        // the plate's fixed world direction is what makes flipping the aim.
+        let blocked = kind
+            .plate()
+            .is_some_and(|plate| vel.normalize_or_zero().dot(plate.unit()) < PLATE_BITE);
+        if blocked {
+            despawn(world, *bolt);
+            world.resource_mut::<Pops>().list.push((*at, POP_LIFE));
+            if let Some(mut enemy) = world.get_mut::<EnemyBody>(*enemy) {
+                enemy.vel += vel.normalize_or_zero() * 60.0;
+            }
+            world.resource_mut::<RunState>().add_shake(0.10);
+            queue_sfx(world, SfxCue::Clang);
+            continue;
+        }
         despawn(world, *bolt);
         despawn(world, *enemy);
         world.resource_mut::<Pops>().bursts.push((*at, BURST_LIFE));
         let mut run = world.resource_mut::<RunState>();
         run.score = run.score.saturating_add(75);
         run.slains = run.slains.saturating_add(1);
+        run.add_shake(0.25);
+        killed = true;
     }
-    if !hits.is_empty() {
+    if killed {
         queue_sfx(world, SfxCue::Crush);
     }
 }
@@ -389,6 +418,7 @@ fn boss_hits(world: &mut World) {
         world.resource_mut::<Pops>().bursts.push((*at, BURST_LIFE));
         let mut run = world.resource_mut::<RunState>();
         run.score = run.score.saturating_add(BOSS_HIT_SCORE);
+        run.add_shake(0.30);
     }
 
     let dead = world.query::<&Boss>().iter(world).any(|boss| !boss.alive());
@@ -405,6 +435,7 @@ fn boss_hits(world: &mut World) {
         let mut run = world.resource_mut::<RunState>();
         run.won = true;
         run.score = run.score.saturating_add(1_000);
+        run.add_shake(0.60);
     }
     queue_sfx(world, SfxCue::Revive);
     end_run(world);
@@ -428,7 +459,11 @@ fn walls_system(world: &mut World) {
                 let along_gravity = player.vel.dot(pull);
                 player.vel -= pull * along_gravity;
             }
+            let was = player.grounded;
             player.grounded = delta.dot(pull) > 0.0;
+            if player.grounded && !was {
+                player.land_pop = 1.0;
+            }
         }
     }
 
@@ -462,12 +497,107 @@ fn walls_system(world: &mut World) {
             let mut run = world.resource_mut::<RunState>();
             run.score = run.score.saturating_add(100 * count);
             run.slains = run.slains.saturating_add(count);
+            run.add_shake((0.20 + 0.15 * count as f32).min(0.60));
         }
         queue_sfx(world, SfxCue::Crush);
     }
 
     touch_damage(world);
     spike_damage(world);
+}
+
+/// A wall striker. It warns on the wall it was born on, then races along that
+/// wall at a height no jump can clear, so the only dodge is standing on a
+/// different wall when it passes: the second rule that makes flipping the
+/// answer instead of the option. It keeps hugging its wall if gravity moves.
+fn sweep_system(world: &mut World) {
+    if !world.resource::<RunState>().playing() {
+        return;
+    }
+    if world.resource::<crate::sim::state::Transition>().running() {
+        return;
+    }
+    let dt = world.resource::<repame_sim::SimTime>().delta_secs;
+    let field = *world.resource::<crate::sim::state::Field>();
+
+    if !crate::sim::state::is_boss_room(world.resource::<RunState>().room) {
+        let due = {
+            let mut clock = {
+                world.init_resource::<SweepClock>();
+                world.resource_mut::<SweepClock>()
+            };
+            clock.next -= dt;
+            if clock.next <= 0.0 {
+                clock.next = SWEEP_PERIOD;
+                true
+            } else {
+                false
+            }
+        };
+        if due {
+            let wall = gravity_dir(world);
+            let (center, span) = wall_span(wall, &field);
+            let tangent = wall.floor_tangent();
+            world.init_resource::<SpawnRng>();
+            let mut spawner = world.resource_mut::<SpawnRng>();
+            spawner.counter = spawner.counter.wrapping_add(1);
+            let seed = 0x5EED_7777 ^ spawner.counter.wrapping_mul(0x9E37_79B9);
+            spawner.rng.reseed(seed);
+            let dir = if spawner.rng.randf() < 0.5 { -1.0 } else { 1.0 };
+            let entry = center - tangent * (span * 0.5 + SWEEP_THICK) * dir;
+            world.spawn(Sweep {
+                pos: entry,
+                wall,
+                dir,
+                warn: SWEEP_WARN,
+            });
+            queue_sfx(world, SfxCue::Alarm);
+        }
+    }
+
+    let player = player_pos(world);
+    let mut spent: Vec<Entity> = Vec::new();
+    let mut struck = false;
+    for (entity, mut sweep) in world.query::<(Entity, &mut Sweep)>().iter_mut(world) {
+        let (center, span) = wall_span(sweep.wall, &field);
+        let tangent = sweep.wall.floor_tangent();
+        if sweep.warn > 0.0 {
+            sweep.warn -= dt;
+            continue;
+        }
+        let step = tangent * (sweep.dir * SWEEP_SPEED * dt);
+        sweep.pos += step;
+        let travelled = (sweep.pos - center).dot(tangent) * sweep.dir;
+        if travelled > span * 0.5 + SWEEP_THICK * 1.5 {
+            spent.push(entity);
+            continue;
+        }
+        let Some(player) = player else {
+            continue;
+        };
+        let along = (player - sweep.pos).dot(tangent).abs();
+        let depth = player.dot(-sweep.wall.unit());
+        if along < SWEEP_THICK * 0.5 + PLAYER_R && depth < SWEEP_HEIGHT + PLAYER_R {
+            struck = true;
+        }
+    }
+    for entity in spent {
+        despawn(world, entity);
+    }
+    if struck {
+        hurt_player(world, true);
+    }
+}
+
+/// The midpoint of a wall and its length along its own tangent. The striker
+/// enters from one end and leaves past the other.
+fn wall_span(wall: GravityDir, field: &crate::sim::state::Field) -> (Vec2, f32) {
+    match wall {
+        GravityDir::Down => (Vec2::new(field.width * 0.5, 0.0), field.width),
+        GravityDir::Up => (Vec2::new(field.width * 0.5, field.height), field.width),
+        GravityDir::Left => (Vec2::new(0.0, field.height * 0.5), field.height),
+        GravityDir::Right => (Vec2::new(field.width, field.height * 0.5), field.height),
+    }
 }
 
 fn touch_damage(world: &mut World) {
@@ -520,6 +650,7 @@ fn hurt_player(world: &mut World, knockback: bool) {
         run.invuln = HURT_INVULN;
         run.score = run.score.saturating_sub(50).max(0);
         run.hp -= 1;
+        run.add_shake(0.55);
         run.hp
     };
     queue_sfx(world, SfxCue::Hurt);
@@ -570,6 +701,11 @@ fn cores_system(world: &mut World) {
 
 fn pops_system(world: &mut World) {
     let dt = world.resource::<repame_sim::SimTime>().delta_secs;
+    {
+        let mut run = world.resource_mut::<RunState>();
+        run.shake_t += dt;
+        run.shake = (run.shake - dt * SHAKE_FADE).max(0.0);
+    }
     {
         let mut pops = world.resource_mut::<Pops>();
         for pop in pops.list.iter_mut() {
@@ -674,6 +810,7 @@ fn keep_enemy_count(world: &mut World) {
             pos: spot,
             vel: Vec2::ZERO,
             kind: crate::sim::state::EnemyKind::pick(&mut rng),
+            age: 0.0,
         });
     }
 }
@@ -899,6 +1036,7 @@ mod arena_tests {
                 pos: Vec2::new(480.0, ENEMY_R),
                 vel: Vec2::ZERO,
                 kind: crate::sim::state::EnemyKind::Grunt,
+                age: 0.0,
             })
             .id();
         place_player(&mut world, Vec2::new(120.0, 500.0));
@@ -948,6 +1086,7 @@ mod arena_tests {
                 pos: Vec2::new(480.0, 500.0),
                 vel: Vec2::ZERO,
                 kind: crate::sim::state::EnemyKind::Grunt,
+                age: 0.0,
             });
         }
         place_player(&mut world, Vec2::new(40.0, 20.0));
@@ -1078,11 +1217,13 @@ mod arena_tests {
         for entity in entity_ids::<EnemyBody>(&mut world) {
             despawn(&mut world, entity);
         }
+        // The sprig is the unarmoured runner, so a plain bolt always bites it.
         let enemy = world
             .spawn(EnemyBody {
                 pos: Vec2::new(280.0, 500.0),
                 vel: Vec2::ZERO,
-                kind: crate::sim::state::EnemyKind::Grunt,
+                kind: crate::sim::state::EnemyKind::Sprig,
+                age: 0.0,
             })
             .id();
         place_player(&mut world, Vec2::new(120.0, 500.0));
@@ -1104,6 +1245,129 @@ mod arena_tests {
             "the bolt should have connected"
         );
         assert!(world.resource::<RunState>().score > before);
+    }
+
+    /// The plate is the redesign's aim rule: a level bolt into the armoured
+    /// side clangs and dies, and only a bolt travelling the way the plate
+    /// faces gets behind it. If this ever regresses, the flip stops being the
+    /// game's aiming verb.
+    #[test]
+    fn a_plate_clangs_and_the_back_of_the_plate_kills() {
+        let mut world = test_world();
+        for entity in entity_ids::<EnemyBody>(&mut world) {
+            despawn(&mut world, entity);
+        }
+        let enemy = world
+            .spawn(EnemyBody {
+                pos: Vec2::new(480.0, 270.0),
+                vel: Vec2::ZERO,
+                kind: crate::sim::state::EnemyKind::Grunt,
+                age: 0.0,
+            })
+            .id();
+        // Grunt's plate faces down (sim -y), and default gravity's bolts run
+        // level, so this one can only clang.
+        world.spawn(Shot {
+            pos: Vec2::new(450.0, 270.0),
+            vel: Vec2::new(600.0, 0.0),
+            life: 5.0,
+        });
+        for _ in 0..6 {
+            run_arena(&mut world, 1.0 / 60.0, idle());
+        }
+        assert!(
+            world.get::<EnemyBody>(enemy).is_some(),
+            "a level bolt must not bite a down-facing plate"
+        );
+        assert_eq!(
+            world.query::<&Shot>().iter(&world).count(),
+            0,
+            "the clang should consume the bolt"
+        );
+        // Down the plate's own axis is behind it.
+        world.spawn(Shot {
+            pos: Vec2::new(480.0, 320.0),
+            vel: Vec2::new(0.0, -600.0),
+            life: 5.0,
+        });
+        for _ in 0..12 {
+            run_arena(&mut world, 1.0 / 60.0, idle());
+        }
+        assert!(
+            world.get::<EnemyBody>(enemy).is_none(),
+            "a bolt down the plate's axis should get behind it"
+        );
+    }
+
+    /// Five idle runners in the far corner: enough to keep the room open and
+    /// too far to reach the player inside a test's tick window.
+    fn park_squad(world: &mut World) {
+        for i in 0..5 {
+            world.spawn(EnemyBody {
+                pos: Vec2::new(860.0 + i as f32 * 18.0, 20.0),
+                vel: Vec2::ZERO,
+                kind: crate::sim::state::EnemyKind::Sprig,
+                age: 0.0,
+            });
+        }
+    }
+
+    /// The sweep is the redesign's dodge rule: it hugs the wall it spawned on
+    /// and is taller than a jump, so the only out is standing somewhere else.
+    #[test]
+    fn a_sweep_hurts_the_wall_it_hugs_and_a_flip_survives() {
+        let mut world = test_world();
+        for entity in entity_ids::<EnemyBody>(&mut world) {
+            despawn(&mut world, entity);
+        }
+        // An empty room starts a transition, which pauses the sweep system,
+        // and a partial room gets backfilled. Park the full quota far away:
+        // too far to reach either player spot inside the assertion window.
+        park_squad(&mut world);
+        place_player(&mut world, Vec2::new(400.0, 40.0));
+        // dir -1 enters at the low-x end and travels +x, so it crosses the
+        // player's spot; the entry convention matches sweep_system's spawn.
+        world.spawn(Sweep {
+            pos: Vec2::new(80.0, 0.0),
+            wall: GravityDir::Down,
+            dir: -1.0,
+            warn: 0.0,
+        });
+        let before = world.resource::<RunState>().hp;
+        for _ in 0..70 {
+            run_arena(&mut world, 1.0 / 60.0, idle());
+        }
+        assert!(
+            world.resource::<RunState>().hp < before,
+            "the striker must bite a player standing on its wall"
+        );
+
+        // Same striker, same wall, but the player lives on the left wall: the
+        // sweep passes underneath and misses.
+        let mut world = test_world();
+        for entity in entity_ids::<EnemyBody>(&mut world) {
+            despawn(&mut world, entity);
+        }
+        park_squad(&mut world);
+        // Room 0's spike bands sit on the left and right walls, so the safe
+        // dodge wall to test is the ceiling.
+        world.resource_mut::<Gravity>().dir = GravityDir::Up;
+        place_player(&mut world, Vec2::new(600.0, 500.0));
+        world.spawn(Sweep {
+            pos: Vec2::new(80.0, 0.0),
+            wall: GravityDir::Down,
+            dir: -1.0,
+            warn: 0.0,
+        });
+        let before = world.resource::<RunState>().hp;
+        for _ in 0..70 {
+            run_arena(&mut world, 1.0 / 60.0, idle());
+        }
+        assert_eq!(
+            world.resource::<RunState>().hp,
+            before,
+            "living on another wall must be the dodge"
+        );
     }
 
     #[test]
@@ -1439,6 +1703,7 @@ mod arena_tests {
                 pos: Vec2::new(800.0, 20.0),
                 vel: Vec2::ZERO,
                 kind,
+                age: 0.0,
             });
             place_player(&mut world, Vec2::new(100.0, 20.0));
             for _ in 0..40 {
@@ -1468,6 +1733,7 @@ mod arena_tests {
                 pos: Vec2::new(200.0, 540.0 - crate::sim::state::ENEMY_R),
                 vel: Vec2::ZERO,
                 kind: crate::sim::state::EnemyKind::Grunt,
+                age: 0.0,
             });
         }
         run_arena(&mut world, 0.5, idle());
