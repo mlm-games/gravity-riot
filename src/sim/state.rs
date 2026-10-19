@@ -1,5 +1,6 @@
 use bevy_ecs::prelude::*;
 use glam::Vec2;
+use repame_sim::rng::{Rng as _, SimRng};
 
 pub use super::gravity::{Gravity, GravityDir};
 use super::platform::Platform;
@@ -428,9 +429,9 @@ impl EnemyKind {
         }
     }
 
-    pub fn pick(rng: &mut crate::sim::rng::Rng) -> Self {
+    pub fn pick(rng: &mut SimRng) -> Self {
         let n = Self::ALL.len();
-        Self::ALL[((rng.randf() * n as f32) as usize).min(n - 1)]
+        Self::ALL[((rng.unit_f32() * n as f32) as usize).min(n - 1)]
     }
 }
 
@@ -468,14 +469,14 @@ pub struct FireLatch {
 
 #[derive(Resource, Clone, Debug)]
 pub struct SpawnRng {
-    pub rng: crate::sim::rng::Rng,
+    pub rng: SimRng,
     pub counter: u64,
 }
 
 impl Default for SpawnRng {
     fn default() -> Self {
         Self {
-            rng: crate::sim::rng::Rng::new(0x5EED_1234),
+            rng: SimRng::seeded(0x5EED_1234),
             counter: 0,
         }
     }
@@ -906,7 +907,7 @@ pub fn spawn_enemy_wave(world: &mut World, count: usize) {
             let mut spawner = world.resource_mut::<SpawnRng>();
             spawner.counter = spawner.counter.wrapping_add(1);
             let seed = 0x5EED_1234 ^ spawner.counter.wrapping_mul(0x9E37_79B9);
-            spawner.rng.reseed(seed);
+            spawner.rng = SimRng::seeded(seed);
             spawner.rng.clone()
         };
         let pos = free_spot_raw(&mut rng, world, field.width, field.height);
@@ -927,7 +928,7 @@ pub fn core_entities(world: &mut World) -> Vec<Entity> {
     marked_entities::<Core>(world)
 }
 
-fn free_spot_raw(rng: &mut crate::sim::rng::Rng, world: &mut World, fw: f32, fh: f32) -> Vec2 {
+fn free_spot_raw(rng: &mut SimRng, world: &mut World, fw: f32, fh: f32) -> Vec2 {
     let mut taken = world
         .query::<&EnemyBody>()
         .iter(world)
@@ -940,8 +941,8 @@ fn free_spot_raw(rng: &mut crate::sim::rng::Rng, world: &mut World, fw: f32, fh:
     }
     for _ in 0..32 {
         let candidate = Vec2::new(
-            rng.range(ENEMY_SPAWN_MARGIN, fw - ENEMY_SPAWN_MARGIN),
-            rng.range(ENEMY_SPAWN_MARGIN, fh - ENEMY_SPAWN_MARGIN),
+            rng.random_range(ENEMY_SPAWN_MARGIN..fw - ENEMY_SPAWN_MARGIN),
+            rng.random_range(ENEMY_SPAWN_MARGIN..fh - ENEMY_SPAWN_MARGIN),
         );
         if taken
             .iter()

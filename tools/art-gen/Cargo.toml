@@ -9,12 +9,12 @@ publish = false
 
 [dependencies]
 glam = "0.33"
-renamite-geometry = { path = "../../../../../Repos/renamite/crates/renamite-geometry" }
+renamite-geometry = "0.3.18"
 anyhow = "1"
-renamite-animation = { path = "../../../../../Repos/renamite/crates/renamite-animation" }
+renamite-animation = "0.3.18"
 
-renamite-io-ren = { path = "../../../../../Repos/renamite/crates/renamite-io-ren", features = ["binary"] }
-renamite-model = { path = "../../../../../Repos/renamite/crates/renamite-model" }
+renamite-io-ren = { version = "0.3.18", features = ["binary"] }
+renamite-model = "0.3.18"
 
 [lints.clippy]
 too_many_arguments = "allow"

@@ -1,6 +1,5 @@
 pub mod gravity;
 pub mod platform;
-pub mod rng;
 pub mod save;
 pub mod state;
 
@@ -8,7 +7,6 @@ use bevy_ecs::prelude::*;
 use glam::Vec2;
 
 use crate::sim::gravity::{Gravity, GravityDir};
-use crate::sim::rng::Rng;
 use crate::sim::state::{
     ARENA_LAND_FADE, BOSS_HIT_SCORE, BOSS_R, BOSS_SLAM, BOSS_SLAM_RANGE, BOSS_SPEED, BURST_LIFE,
     CORE_LIFE, CORE_R, CRUSH_SPEED, Core, ENEMY_FRICTION, ENEMY_R, ENEMY_SPEED, EnemyBody,
@@ -20,6 +18,7 @@ use crate::sim::state::{
     player_entity, queue_sfx,
 };
 use crate::sim::state::{Boss, clear_boss};
+use repame_sim::rng::{Rng as _, SimRng};
 
 pub fn build_schedule() -> Schedule {
     let mut s = Schedule::default();
@@ -542,8 +541,12 @@ fn sweep_system(world: &mut World) {
             let mut spawner = world.resource_mut::<SpawnRng>();
             spawner.counter = spawner.counter.wrapping_add(1);
             let seed = 0x5EED_7777 ^ spawner.counter.wrapping_mul(0x9E37_79B9);
-            spawner.rng.reseed(seed);
-            let dir = if spawner.rng.randf() < 0.5 { -1.0 } else { 1.0 };
+            spawner.rng = SimRng::seeded(seed);
+            let dir = if spawner.rng.unit_f32() < 0.5 {
+                -1.0
+            } else {
+                1.0
+            };
             let entry = center - tangent * (span * 0.5 + SWEEP_THICK) * dir;
             world.spawn(Sweep {
                 pos: entry,
@@ -802,7 +805,7 @@ fn keep_enemy_count(world: &mut World) {
             let mut spawner = world.resource_mut::<SpawnRng>();
             spawner.counter = spawner.counter.wrapping_add(1);
             let seed = 0x5EED_9999 ^ spawner.counter.wrapping_mul(0x9E37_79B9);
-            spawner.rng.reseed(seed);
+            spawner.rng = SimRng::seeded(seed);
             spawner.rng.clone()
         };
         let spot = free_enemy_spot(&mut rng, world, field.width, field.height);
@@ -815,7 +818,7 @@ fn keep_enemy_count(world: &mut World) {
     }
 }
 
-fn free_enemy_spot(rng: &mut Rng, world: &mut World, fw: f32, fh: f32) -> Vec2 {
+fn free_enemy_spot(rng: &mut SimRng, world: &mut World, fw: f32, fh: f32) -> Vec2 {
     let margin = crate::sim::state::ENEMY_SPAWN_MARGIN;
     let taken: Vec<Vec2> = entity_ids::<EnemyBody>(world)
         .into_iter()
@@ -824,8 +827,8 @@ fn free_enemy_spot(rng: &mut Rng, world: &mut World, fw: f32, fh: f32) -> Vec2 {
     let anchor = player_pos(world).unwrap_or(Vec2::new(fw * 0.5, fh * 0.5));
     for _ in 0..32 {
         let candidate = Vec2::new(
-            rng.range(margin, fw - margin),
-            rng.range(margin, fh - margin),
+            rng.random_range(margin..fw - margin),
+            rng.random_range(margin..fh - margin),
         );
         if taken.iter().all(|p| p.distance(candidate) > ENEMY_R * 5.0)
             && candidate.distance(anchor) > PLAYER_R * 5.0
@@ -1672,7 +1675,7 @@ mod arena_tests {
 
     #[test]
     fn the_roster_covers_every_kind_and_keeps_them_distinct() {
-        let mut rng = crate::sim::rng::Rng::new(99);
+        let mut rng = SimRng::seeded(99);
         let mut seen = std::collections::HashSet::new();
         for _ in 0..400 {
             seen.insert(crate::sim::state::EnemyKind::pick(&mut rng));
